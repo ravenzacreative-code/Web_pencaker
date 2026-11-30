@@ -2451,16 +2451,14 @@ function openJobPosterById(jobId) {
   if (window.getSelection && window.getSelection().toString().trim().length > 0) return;
   const job = (rawAllJobs || []).find(j => Number(j.id) === Number(jobId)) || (window.rawAllJobs || []).find(j => Number(j.id) === Number(jobId));
   if (!job) return;
-  if (isJobLocked(job)) {
-    showLockedNotice(job.title);
-    return;
-  }
+  const isLocked = isJobLocked(job);
+  const titlePrefix = isLocked ? '[EXPIRED] ' : '';
   const flyerList = typeof getJobFlyerImages === 'function' ? getJobFlyerImages(job).filter(src => isManualJobFlyer({ poster_image: src })) : [];
   if (flyerList.length > 0) {
-    openLightbox(flyerList, `${job.title} - Flyer Rekrutmen`, 0);
+    openLightbox(flyerList, `${titlePrefix}${job.title} - Flyer Rekrutmen`, 0);
   } else {
     const coverSrc = getEffectiveJobCover(job);
-    openLightbox(coverSrc, job.title);
+    openLightbox(coverSrc, `${titlePrefix}${job.title}`);
   }
 }
 
@@ -2575,9 +2573,9 @@ function renderJobs(jobs) {
     if (isLocked && !closedDividerInserted && pageHasOpenBefore) {
       closedDividerInserted = true;
       closedDividerHtml = `
-        <div class="closed-jobs-divider" role="separator" aria-label="Lowongan Ditutup">
+        <div class="closed-jobs-divider" role="separator" aria-label="Lowongan Expired / Ditutup">
           <span class="closed-divider-line"></span>
-          <span class="closed-divider-pill"><i class="fa-solid fa-lock"></i> Lowongan Ditutup / CLOSED (${lockedTotalCount})</span>
+          <span class="closed-divider-pill"><i class="fa-solid fa-lock"></i> Lowongan Terkunci / EXPIRED (${lockedTotalCount})</span>
           <span class="closed-divider-line"></span>
         </div>
       `;
@@ -2614,14 +2612,14 @@ function renderJobs(jobs) {
       : 'Tanggal posting';
 
     return `${closedDividerHtml}
-      <div class="job-card ${isLocked ? 'job-card-locked' : ''}" data-id="${job.id}" ${isLocked ? `onclick="showLockedNotice('${safeTitle}')" aria-disabled="true"` : `onmouseenter="window.prefetchJobAssets && window.prefetchJobAssets(${job.id})" onpointerdown="window.prefetchJobAssets && window.prefetchJobAssets(${job.id})" onfocusin="window.prefetchJobAssets && window.prefetchJobAssets(${job.id})"`}>
+      <div class="job-card ${isLocked ? 'job-card-locked' : ''}" data-id="${job.id}" ${isLocked ? `onclick="openJobDetail(${job.id}, event)"` : `onmouseenter="window.prefetchJobAssets && window.prefetchJobAssets(${job.id})" onpointerdown="window.prefetchJobAssets && window.prefetchJobAssets(${job.id})" onfocusin="window.prefetchJobAssets && window.prefetchJobAssets(${job.id})"`}>
 
         <!-- Foto Sampul Kartu / Poster Preview with Lightbox trigger -->
-        <div class="job-poster-preview" ${isLocked ? '' : `onclick="openJobPosterById(${job.id})"`}>
+        <div class="job-poster-preview" ${isLocked ? `onclick="event.stopPropagation(); openJobDetail(${job.id}, event)"` : `onclick="openJobPosterById(${job.id})"`}>
           <img class="poster-img-fade" src="${coverSrc}" alt="${escapeHtml(job.title)}" loading="${loadingAttr}"${fetchPriorityAttr} decoding="async" onload="window.markPosterLoaded && window.markPosterLoaded(this)" onerror="window.handlePublicPosterError && window.handlePublicPosterError(this, ${job.id});">
           ${isLocked ? `
-            <div class="badge-locked-overlay"><i class="fa-solid fa-lock"></i> CLOSED · LOWONGAN DITUTUP</div>
-            <div class="closed-stamp-center"><span><i class="fa-solid fa-ban"></i> CLOSED</span></div>
+            <div class="badge-locked-overlay"><i class="fa-solid fa-lock"></i> TERKUNCI · EXPIRED</div>
+            <div class="closed-stamp-center"><span><i class="fa-solid fa-lock"></i> EXPIRED</span></div>
           ` : ''}
           ${job.is_featured && !isLocked ? '<div class="badge-featured"><i class="fa-solid fa-star"></i> Unggulan</div>' : ''}
           ${hasFlyers && !isLocked ? `<div class="badge-card-flyer"><i class="fa-regular fa-image"></i> ${flyerList.length > 1 ? flyerList.length + ' Poster' : 'Poster Loker'}</div>` : ''}
@@ -2645,10 +2643,10 @@ function renderJobs(jobs) {
             </div>
           </div>
 
-          <h3 class="job-title" ${isLocked ? '' : `onclick="openJobDetail(${job.id})"`} title="${isLocked ? 'Lowongan ini sudah CLOSED dan tidak dapat dibuka' : 'Klik untuk rincian lengkap'}">${escapeHtml(job.title)}</h3>
+          <h3 class="job-title" onclick="event.stopPropagation(); openJobDetail(${job.id}, event)" title="${isLocked ? 'Klik untuk melihat keterangan lowongan (Status: Expired)' : 'Klik untuk rincian lengkap'}">${escapeHtml(job.title)}</h3>
 
           <div class="job-badges">
-            ${isLocked ? '<span class="pill pill-expired"><i class="fa-solid fa-lock"></i> CLOSED · Ditutup</span>' : platformPill}
+            ${isLocked ? '<span class="pill pill-expired"><i class="fa-solid fa-lock"></i> EXPIRED · Terkunci</span>' : platformPill}
             <span class="pill pill-type"><i class="fa-regular fa-clock"></i> ${escapeHtml(job.job_type)}</span>
             ${showSalaryPill ? `<span class="pill pill-salary"><i class="fa-solid fa-money-bill-wave"></i> ${escapeHtml(rawSalaryText)}</span>` : ''}
             ${isLocked ? '' : channelPillsHtml}
@@ -2682,8 +2680,8 @@ function renderJobs(jobs) {
             <span class="posted-time" title="${escapeHtml(exactCreatedTitle)}"><i class="fa-regular fa-calendar"></i> ${timeAgo}</span>
             <div class="card-actions" style="width: ${isLocked ? '100%' : 'auto'};">
               ${isLocked ? `
-                <button type="button" class="btn-locked-disabled" disabled aria-disabled="true" title="Lowongan ini sudah CLOSED dan tidak dapat dibuka">
-                  <i class="fa-solid fa-lock"></i> CLOSED · Tidak Dapat Dibuka
+                <button type="button" class="btn-locked-open" onclick="event.stopPropagation(); openJobDetail(${job.id}, event)" title="Lowongan ini sudah EXPIRED (dikunci). Klik untuk melihat info detailnya.">
+                  <i class="fa-solid fa-lock"></i> <span>Terkunci · Lihat Info</span>
                 </button>
               ` : `
                 <button type="button" class="btn btn-outline btn-sm btn-detail-job" onclick="openJobDetail(${job.id}, event)" title="Lihat kualifikasi & deskripsi lengkap">
@@ -3205,12 +3203,7 @@ async function openJobDetail(jobId, clickEvent = null) {
   if (!rawJob) return;
 
   const job = typeof window.cleanJobData === 'function' ? window.cleanJobData(rawJob) : rawJob;
-
-  // Strict check: if job is locked / expired, visitor CANNOT open detail modal
-  if (isJobLocked(job)) {
-    showLockedNotice(job.title);
-    return;
-  }
+  const isLocked = isJobLocked(job);
 
   const modal = document.getElementById('job-detail-modal');
   const content = document.getElementById('job-detail-content');
@@ -3230,7 +3223,6 @@ async function openJobDetail(jobId, clickEvent = null) {
   const heroCoverSrc = getEffectiveJobCover(job);
   const isMultiFlyer = flyerImages.length > 1;
   const companyInitial = (job.company_name || 'K').trim().charAt(0).toUpperCase();
-  const hasRealFlyer = flyerImages.some(src => isManualJobFlyer({ poster_image: src }));
   const flyerBtnLabel = flyerImages.length > 1 ? `Lihat ${flyerImages.length} Poster` : 'Lihat Poster';
 
   const contacts = extractJobContacts(job);
@@ -3239,7 +3231,12 @@ async function openJobDetail(jobId, clickEvent = null) {
   const reqs = parseStructuredList(job.requirements);
   const resps = parseStructuredList(job.responsibilities);
   const bens = parseStructuredList(job.benefits);
-  const formattedDescHtml = formatStructuredDescriptionHtml(job.description);
+  const rawDescForView = isLocked
+    ? String(job.description || '')
+        .replace(/https?:\/\/[^\s)]+/gi, '[Tautan Pendaftaran Ditutup — Lowongan Expired]')
+        .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[Email Rekruter Ditutup — Lowongan Expired]')
+    : job.description;
+  const formattedDescHtml = formatStructuredDescriptionHtml(rawDescForView);
 
   // Pre-formatted intro template for job seekers
   const resolvedIntroSubj = (contacts.email_subject || '').trim() || `Lamaran Kerja - ${job.title || job.company_name || 'Posisi'} - [Nama Lengkap]`;
@@ -3247,16 +3244,20 @@ async function openJobDetail(jobId, clickEvent = null) {
 
   const safeTitle = (job.title || '').replace(/'/g, "\\'");
   const safeCompany = (job.company_name || '').replace(/'/g, "\\'");
+  const expiredDeadlineText = (contacts.deadline_display || job.deadline || '').trim();
 
   content.innerHTML = `
     <!-- Sticky Compact Header (Frozen on Scroll: Nama PT + Bagian Loker + Lihat Poster + Tutup) -->
-    <div class="modal-hero-banner" id="hero-banner-${job.id}">
+    <div class="modal-hero-banner ${isLocked ? 'is-expired' : ''}" id="hero-banner-${job.id}">
       <div class="modal-banner-overlay">
         <div class="modal-hero-compact-row">
           <div class="modal-hero-identity">
             <div class="modal-hero-avatar">${escapeHtml(companyInitial)}</div>
             <div class="modal-header-info">
-              <div class="modal-hero-company"><i class="fa-solid fa-building"></i> ${escapeHtml(job.company_name)}</div>
+              <div class="modal-hero-company">
+                <i class="fa-solid fa-building"></i> ${escapeHtml(job.company_name)}
+                ${isLocked ? '<span class="mh-expired-pill"><i class="fa-solid fa-lock"></i> EXPIRED</span>' : ''}
+              </div>
               <h2>${escapeHtml(job.title)}</h2>
             </div>
           </div>
@@ -3272,7 +3273,25 @@ async function openJobDetail(jobId, clickEvent = null) {
       </div>
     </div>
 
-    <div class="modal-body">
+    <div class="modal-body ${isLocked ? 'modal-body-expired' : ''}">
+      ${isLocked ? `
+        <div class="modal-expired-banner" role="alert">
+          <div class="modal-expired-stamp">
+            <i class="fa-solid fa-lock"></i>
+            <span>EXPIRED</span>
+          </div>
+          <div class="modal-expired-copy">
+            <div class="modal-expired-title">Lowongan Ini Sudah Expired / Ditutup</div>
+            <p class="modal-expired-desc">
+              Pendaftaran untuk posisi <strong>${escapeHtml(job.title)}</strong> di <strong>${escapeHtml(job.company_name)}</strong> telah resmi ditutup dan dikunci${expiredDeadlineText ? ` (batas waktu: <strong>${escapeHtml(expiredDeadlineText)}</strong>)` : ''}. Tautan pendaftaran serta kontak rekruter telah dinonaktifkan.
+            </p>
+          </div>
+          <button type="button" class="btn-expired-browse-other" onclick="closeJobDetailAndBrowseActive()">
+            <i class="fa-solid fa-briefcase"></i> <span>Lihat Lowongan Aktif</span>
+          </button>
+        </div>
+      ` : ''}
+
       <div class="detail-grid-layout">
         <div class="detail-main">
           
@@ -3280,6 +3299,12 @@ async function openJobDetail(jobId, clickEvent = null) {
           <div class="detail-section">
             <h4><i class="fa-solid fa-file-lines"></i> Keterangan & Deskripsi Posisi</h4>
             <div class="desc-meta-chips">
+              ${isLocked ? `
+                <div class="desc-meta-chip desc-meta-chip-expired">
+                  <i class="fa-solid fa-lock"></i>
+                  <span><strong>Status Lowongan:</strong> EXPIRED (Ditutup)</span>
+                </div>
+              ` : ''}
               <div class="desc-meta-chip">
                 <i class="fa-solid fa-briefcase"></i>
                 <span><strong>Status:</strong> ${escapeHtml(job._clean_status || job.job_type || 'Full time')}</span>
@@ -3313,32 +3338,43 @@ async function openJobDetail(jobId, clickEvent = null) {
             </div>
           ` : ''}
 
-          <!-- Interactive Kualifikasi Checklist (Auto-Numbered Eye-Catching Design) -->
+          <!-- Interactive Kualifikasi Checklist (Read-Only List when Expired) -->
           ${reqs.length > 0 ? `
             <div class="detail-section">
               <h4><i class="fa-solid fa-user-check"></i> Kualifikasi & Persyaratan</h4>
-              <div class="interactive-check-box">
-                <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
-                  <span style="font-size: 0.82rem; font-weight: 700; color: var(--text-muted);">
-                    <i class="fa-solid fa-calculator"></i> Evaluasi Kesesuaian Profil Anda:
-                  </span>
-                  <span id="match-score-text" style="font-size: 0.82rem; font-weight: 800; color: var(--primary);">
-                    0 / ${reqs.length} Kualifikasi Terpenuhi (0%)
-                  </span>
-                </div>
-                <div class="check-meter-bar">
-                  <div class="check-meter-fill" id="match-score-fill" style="width: 0%;"></div>
-                </div>
-                <div class="check-list-numbered-grid" style="margin-top: 12px;">
-                  ${reqs.map((req, i) => `
-                    <label class="check-list-item check-list-numbered" id="check-item-${i}">
-                      <span class="check-item-num">${i + 1}</span>
-                      <span class="check-item-text">${escapeHtml(req)}</span>
-                      <input type="checkbox" onchange="updateMatchScore(${reqs.length})">
-                    </label>
+              ${isLocked ? `
+                <ol class="auto-numbered-list">
+                  ${reqs.map((req, idx) => `
+                    <li>
+                      <span class="num-point-badge">${idx + 1}</span>
+                      <span class="num-point-text">${escapeHtml(req)}</span>
+                    </li>
                   `).join('')}
+                </ol>
+              ` : `
+                <div class="interactive-check-box">
+                  <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
+                    <span style="font-size: 0.82rem; font-weight: 700; color: var(--text-muted);">
+                      <i class="fa-solid fa-calculator"></i> Evaluasi Kesesuaian Profil Anda:
+                    </span>
+                    <span id="match-score-text" style="font-size: 0.82rem; font-weight: 800; color: var(--primary);">
+                      0 / ${reqs.length} Kualifikasi Terpenuhi (0%)
+                    </span>
+                  </div>
+                  <div class="check-meter-bar">
+                    <div class="check-meter-fill" id="match-score-fill" style="width: 0%;"></div>
+                  </div>
+                  <div class="check-list-numbered-grid" style="margin-top: 12px;">
+                    ${reqs.map((req, i) => `
+                      <label class="check-list-item check-list-numbered" id="check-item-${i}">
+                        <span class="check-item-num">${i + 1}</span>
+                        <span class="check-item-text">${escapeHtml(req)}</span>
+                        <input type="checkbox" onchange="updateMatchScore(${reqs.length})">
+                      </label>
+                    `).join('')}
+                  </div>
                 </div>
-              </div>
+              `}
             </div>
           ` : ''}
 
@@ -3352,35 +3388,37 @@ async function openJobDetail(jobId, clickEvent = null) {
             </div>
           ` : ''}
 
-          <!-- Template Pesan Lamaran ke HRD -->
-          <div class="chat-template-card">
-            <div class="chat-template-header">
-              <span style="font-size: 0.84rem; font-weight: 800; color: var(--text-main);">
-                <i class="fa-solid fa-comment-dots" style="color: var(--primary);"></i> Template Pesan Perkenalan ke HRD:
-              </span>
-              <button type="button" class="btn-copy-template" onclick="copyApplicationTemplate('${safeTitle}', '${safeCompany}')">
-                <i class="fa-regular fa-copy"></i> Salin Pesan
-              </button>
+          <!-- Template Pesan Lamaran ke HRD (Hidden when Expired/Locked) -->
+          ${isLocked ? '' : `
+            <div class="chat-template-card">
+              <div class="chat-template-header">
+                <span style="font-size: 0.84rem; font-weight: 800; color: var(--text-main);">
+                  <i class="fa-solid fa-comment-dots" style="color: var(--primary);"></i> Template Pesan Perkenalan ke HRD:
+                </span>
+                <button type="button" class="btn-copy-template" onclick="copyApplicationTemplate('${safeTitle}', '${safeCompany}')">
+                  <i class="fa-regular fa-copy"></i> Salin Pesan
+                </button>
+              </div>
+              <div class="chat-template-text" id="wa-template-box">${escapeHtml(waTemplate)}</div>
+              <div style="font-size: 0.74rem; color: var(--text-muted); margin-top: 6px;">
+                * Salin pesan di atas dan ganti <code>[Nama Anda]</code> sebelum mengirim ke kontak perekrut.
+              </div>
             </div>
-            <div class="chat-template-text" id="wa-template-box">${escapeHtml(waTemplate)}</div>
-            <div style="font-size: 0.74rem; color: var(--text-muted); margin-top: 6px;">
-              * Salin pesan di atas dan ganti <code>[Nama Anda]</code> sebelum mengirim ke kontak perekrut.
-            </div>
-          </div>
+          `}
 
         </div>
 
         <!-- Sidebar Info -->
         <div class="detail-sidebar">
           
-          <!-- Primary CTA Buttons (WhatsApp / Email / Website Multi-Channel) -->
+          <!-- Primary CTA Buttons (WhatsApp / Email / Website Multi-Channel OR Locked EXPIRED Card) -->
           ${contactBtnHtml}
 
           <!-- Poster Showcase (Auto-Sliding Carousel if > 1 flyer) -->
-          <div class="poster-showcase-box ${isMultiFlyer ? 'sidebar-flyer-carousel' : ''}" id="sidebar-carousel-${job.id}">
+          <div class="poster-showcase-box ${isMultiFlyer ? 'sidebar-flyer-carousel' : ''} ${isLocked ? 'poster-showcase-expired' : ''}" id="sidebar-carousel-${job.id}">
             <div class="poster-showcase-heading" style="text-align: center; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; margin-bottom: 10px;">
               <span style="font-size: 0.82rem; font-weight: 800; color: var(--text-main); display: inline-flex; align-items: center; justify-content: center; gap: 6px; letter-spacing: 0.5px;">
-                <i class="fa-solid fa-images" style="color: var(--primary);"></i> ${flyerImages.some(src => isManualJobFlyer({ poster_image: src })) ? 'POSTER REKRUTMEN RESMI' : 'FOTO & FLYER RESMI'}
+                <i class="fa-solid fa-images" style="color: ${isLocked ? '#dc2626' : 'var(--primary)'};"></i> ${isLocked ? 'ARSIP POSTER (EXPIRED)' : (flyerImages.some(src => isManualJobFlyer({ poster_image: src })) ? 'POSTER REKRUTMEN RESMI' : 'FOTO & FLYER RESMI')}
               </span>
               ${isMultiFlyer ? `
                 <span class="badge-slide-count" style="font-size: 0.72rem; color: var(--primary); font-weight: 800; background: rgba(79, 70, 229, 0.08); border: 1px solid rgba(79, 70, 229, 0.2); border-radius: 999px; padding: 2px 10px; display: inline-flex; align-items: center; gap: 4px;">
@@ -3388,37 +3426,52 @@ async function openJobDetail(jobId, clickEvent = null) {
                 </span>
               ` : ''}
             </div>
-            ${isMultiFlyer ? `
-              <div class="side-carousel-wrapper" onmouseenter="pauseJobFlyerCarousels(${job.id})" onmouseleave="resumeJobFlyerCarousels(${job.id})">
-                <div class="side-carousel-track">
-                  ${flyerImages.map((src, i) => `
-                    <div class="side-slide ${i === 0 ? 'active' : ''}" data-index="${i}">
-                      <img src="${src}" alt="Poster Slide ${i + 1}" loading="eager" decoding="async" onclick="openLightboxSlide(${job.id}, ${i})" onerror="window.handlePublicPosterError && window.handlePublicPosterError(this, ${job.id});">
-                    </div>
-                  `).join('')}
+            <div class="poster-showcase-media-wrap">
+              ${isLocked ? '<div class="poster-expired-ribbon"><i class="fa-solid fa-lock"></i> EXPIRED</div>' : ''}
+              ${isMultiFlyer ? `
+                <div class="side-carousel-wrapper" onmouseenter="pauseJobFlyerCarousels(${job.id})" onmouseleave="resumeJobFlyerCarousels(${job.id})">
+                  <div class="side-carousel-track">
+                    ${flyerImages.map((src, i) => `
+                      <div class="side-slide ${i === 0 ? 'active' : ''}" data-index="${i}">
+                        <img src="${src}" alt="Poster Slide ${i + 1}" loading="eager" decoding="async" onclick="openLightboxSlide(${job.id}, ${i})" onerror="window.handlePublicPosterError && window.handlePublicPosterError(this, ${job.id});">
+                      </div>
+                    `).join('')}
+                  </div>
+                  <button type="button" class="side-nav-btn prev" onclick="event.stopPropagation(); prevJobSlide(${job.id})"><i class="fa-solid fa-chevron-left"></i></button>
+                  <button type="button" class="side-nav-btn next" onclick="event.stopPropagation(); nextJobSlide(${job.id})"><i class="fa-solid fa-chevron-right"></i></button>
                 </div>
-                <button type="button" class="side-nav-btn prev" onclick="event.stopPropagation(); prevJobSlide(${job.id})"><i class="fa-solid fa-chevron-left"></i></button>
-                <button type="button" class="side-nav-btn next" onclick="event.stopPropagation(); nextJobSlide(${job.id})"><i class="fa-solid fa-chevron-right"></i></button>
-              </div>
-              <div class="side-carousel-dots">
-                ${flyerImages.map((_, i) => `<span class="side-dot ${i === 0 ? 'active' : ''}" onclick="event.stopPropagation(); goToJobSlide(${job.id}, ${i})"></span>`).join('')}
-              </div>
-            ` : `
-              <img src="${flyerImages[0] || heroCoverSrc}" alt="Foto Lowongan" loading="eager" decoding="async" fetchpriority="high" onclick="openJobPosterById(${job.id})" onerror="window.handlePublicPosterError && window.handlePublicPosterError(this, ${job.id});">
-            `}
+                <div class="side-carousel-dots">
+                  ${flyerImages.map((_, i) => `<span class="side-dot ${i === 0 ? 'active' : ''}" onclick="event.stopPropagation(); goToJobSlide(${job.id}, ${i})"></span>`).join('')}
+                </div>
+              ` : `
+                <img src="${flyerImages[0] || heroCoverSrc}" alt="Foto Lowongan" loading="eager" decoding="async" fetchpriority="high" onclick="openJobPosterById(${job.id})" onerror="window.handlePublicPosterError && window.handlePublicPosterError(this, ${job.id});">
+              `}
+            </div>
             <div style="margin-top: 10px; display: flex; gap: 8px; justify-content: center;">
               <button type="button" class="btn btn-outline btn-sm" onclick="openActiveJobLightbox(${job.id})">
                 <i class="fa-solid fa-expand"></i> Perbesar
               </button>
-              <button type="button" class="btn btn-outline btn-sm" onclick="downloadActiveJobSlide(${job.id})">
-                <i class="fa-solid fa-download"></i> Unduh Foto
-              </button>
+              ${isLocked ? '' : `
+                <button type="button" class="btn btn-outline btn-sm" onclick="downloadActiveJobSlide(${job.id})">
+                  <i class="fa-solid fa-download"></i> Unduh Foto
+                </button>
+              `}
             </div>
           </div>
 
           <!-- Ringkasan Kartu -->
           <div class="sidebar-card">
             <div class="sidebar-card-title">Ringkasan Lowongan</div>
+
+            ${isLocked ? `
+              <div class="info-item">
+                <i class="fa-solid fa-lock" style="color: #dc2626;"></i>
+                <div>
+                  <div class="info-label">Status Pendaftaran</div>
+                  <div class="info-val" style="color: #dc2626; font-weight: 800;">EXPIRED · Ditutup / Terkunci</div>
+                </div>
+              </div>
+            ` : ''}
             
             <div class="info-item">
               <i class="fa-solid fa-money-bill-wave"></i>
@@ -3448,7 +3501,7 @@ async function openJobDetail(jobId, clickEvent = null) {
               <i class="fa-solid fa-calendar-xmark" style="color: #ef4444;"></i>
               <div>
                 <div class="info-label">Batas Waktu Rekrutmen</div>
-                <div class="info-val">${escapeHtml(contacts.deadline_display || job.deadline || 'Terbuka Selama Lowongan Aktif')}</div>
+                <div class="info-val">${isLocked ? `<span style="color:#dc2626; font-weight:700;">Sudah Berakhir${expiredDeadlineText ? ' (' + escapeHtml(expiredDeadlineText) + ')' : ''}</span>` : escapeHtml(expiredDeadlineText || 'Terbuka Selama Lowongan Aktif')}</div>
               </div>
             </div>
 
@@ -3460,73 +3513,85 @@ async function openJobDetail(jobId, clickEvent = null) {
               </div>
             </div>
 
-            ${contacts.apply_info ? `
-              <div class="info-item apply-guide-box">
-                <div class="info-label">
-                  <i class="fa-solid fa-paper-plane"></i> Petunjuk Cara Melamar
-                </div>
-                <div class="info-val">${escapeHtml(contacts.apply_info)}</div>
-              </div>
-            ` : ''}
-
-            ${contacts.whatsapp ? `
+            ${isLocked ? `
               <div class="info-item">
-                <i class="fa-brands fa-whatsapp" style="color: #25d366;"></i>
+                <i class="fa-solid fa-shield-halved" style="color: #dc2626;"></i>
                 <div>
-                  <div class="info-label">WhatsApp Perekrut</div>
-                  <div class="info-val">
-                    <a href="javascript:void(0)" onclick="triggerWhatsAppChat('${contacts.whatsapp}', '${safeCompany}', '${safeTitle}')" style="color: #16a34a; font-weight: 700;">
-                      ${escapeHtml(contacts.whatsapp)}
-                    </a>
+                  <div class="info-label">Kontak &amp; Tautan Melamar</div>
+                  <div class="info-val" style="color: #991b1b; font-weight: 700;">Dikunci karena lowongan sudah Expired</div>
+                </div>
+              </div>
+            ` : `
+              ${contacts.apply_info ? `
+                <div class="info-item apply-guide-box">
+                  <div class="info-label">
+                    <i class="fa-solid fa-paper-plane"></i> Petunjuk Cara Melamar
+                  </div>
+                  <div class="info-val">${escapeHtml(contacts.apply_info)}</div>
+                </div>
+              ` : ''}
+
+              ${contacts.whatsapp ? `
+                <div class="info-item">
+                  <i class="fa-brands fa-whatsapp" style="color: #25d366;"></i>
+                  <div>
+                    <div class="info-label">WhatsApp Perekrut</div>
+                    <div class="info-val">
+                      <a href="javascript:void(0)" onclick="triggerWhatsAppChat('${contacts.whatsapp}', '${safeCompany}', '${safeTitle}')" style="color: #16a34a; font-weight: 700;">
+                        ${escapeHtml(contacts.whatsapp)}
+                      </a>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ` : ''}
+              ` : ''}
 
-            ${contacts.email ? `
-              <div class="info-item">
-                <i class="fa-solid fa-envelope" style="color: #ea4335;"></i>
-                <div>
-                  <div class="info-label">Email Rekrutmen</div>
-                  <div class="info-val" style="word-break: break-all;">
-                    <a href="javascript:void(0)" onclick="triggerEmailApplication('${contacts.email}', '${safeCompany}', '${safeTitle}')" style="color: #ea4335; font-weight: 700; text-decoration: underline;" title="Klik untuk membuka langsung di Gmail Web">
-                      <i class="fa-solid fa-arrow-up-right-from-square" style="font-size: 0.72rem; margin-right: 4px;"></i>${escapeHtml(contacts.email)}
-                    </a>
+              ${contacts.email ? `
+                <div class="info-item">
+                  <i class="fa-solid fa-envelope" style="color: #ea4335;"></i>
+                  <div>
+                    <div class="info-label">Email Rekrutmen</div>
+                    <div class="info-val" style="word-break: break-all;">
+                      <a href="javascript:void(0)" onclick="triggerEmailApplication('${contacts.email}', '${safeCompany}', '${safeTitle}')" style="color: #ea4335; font-weight: 700; text-decoration: underline;" title="Klik untuk membuka langsung di Gmail Web">
+                        <i class="fa-solid fa-arrow-up-right-from-square" style="font-size: 0.72rem; margin-right: 4px;"></i>${escapeHtml(contacts.email)}
+                      </a>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ` : ''}
+              ` : ''}
 
-            ${contacts.website_url ? `
-              <div class="info-item">
-                <i class="fa-solid fa-globe" style="color: #0284c7;"></i>
-                <div>
-                  <div class="info-label">Tautan / Web Resmi</div>
-                  <div class="info-val" style="word-break: break-all;">
-                    <a href="${contacts.website_url.startsWith('http') ? contacts.website_url : 'https://' + contacts.website_url}" target="_blank" rel="noopener noreferrer" style="color: #0284c7; font-weight: 600;">
-                      ${escapeHtml(contacts.website_url)}
-                    </a>
+              ${contacts.website_url ? `
+                <div class="info-item">
+                  <i class="fa-solid fa-globe" style="color: #0284c7;"></i>
+                  <div>
+                    <div class="info-label">Tautan / Web Resmi</div>
+                    <div class="info-val" style="word-break: break-all;">
+                      <a href="${contacts.website_url.startsWith('http') ? contacts.website_url : 'https://' + contacts.website_url}" target="_blank" rel="noopener noreferrer" style="color: #0284c7; font-weight: 600;">
+                        ${escapeHtml(contacts.website_url)}
+                      </a>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ` : ''}
+              ` : ''}
+            `}
 
           </div>
 
-          <!-- Share Section -->
-          <div class="share-box">
-            <div class="share-box-title">
-              <i class="fa-solid fa-share-nodes"></i> Bagikan Info Lowongan Ini
+          <!-- Share Section (Hidden when Expired/Locked) -->
+          ${isLocked ? '' : `
+            <div class="share-box">
+              <div class="share-box-title">
+                <i class="fa-solid fa-share-nodes"></i> Bagikan Info Lowongan Ini
+              </div>
+              <div class="share-btns">
+                <button type="button" class="share-btn share-wa" onclick="shareWhatsApp('${safeTitle}', '${safeCompany}', ${job.id})" title="Bagikan ke WhatsApp">
+                  <i class="fa-brands fa-whatsapp"></i> WhatsApp
+                </button>
+                <button type="button" class="share-btn share-copy" onclick="copyJobLink(${job.id})" title="Salin Tautan">
+                  <i class="fa-regular fa-copy"></i> Salin Tautan
+                </button>
+              </div>
             </div>
-            <div class="share-btns">
-              <button type="button" class="share-btn share-wa" onclick="shareWhatsApp('${safeTitle}', '${safeCompany}', ${job.id})" title="Bagikan ke WhatsApp">
-                <i class="fa-brands fa-whatsapp"></i> WhatsApp
-              </button>
-              <button type="button" class="share-btn share-copy" onclick="copyJobLink(${job.id})" title="Salin Tautan">
-                <i class="fa-regular fa-copy"></i> Salin Tautan
-              </button>
-            </div>
-          </div>
+          `}
 
         </div>
       </div>
@@ -3554,10 +3619,23 @@ async function openJobDetail(jobId, clickEvent = null) {
   }
 }
 
+window.closeJobDetailAndBrowseActive = function () {
+  const modal = document.getElementById('job-detail-modal');
+  if (modal) modal.classList.remove('active');
+  if (typeof window.goToJobPage === 'function') {
+    window.currentJobPage = 1;
+    renderJobs(filteredJobs);
+  }
+  const section = document.getElementById('lowongan');
+  if (section && typeof section.scrollIntoView === 'function') {
+    section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+};
+
 
 // Notice for Locked / Expired Jobs
 window.showLockedNotice = function (jobTitle) {
-  showToast('error', `Lowongan "${jobTitle || 'Pekerjaan ini'}" berstatus CLOSED (Ditutup) dan tidak dapat dibuka.`);
+  showToast('error', `Lowongan "${jobTitle || 'Pekerjaan ini'}" sudah EXPIRED (dikunci) dan tidak menerima lamaran baru.`);
 };
 
 // Interactive Checklist Match Score
@@ -3831,11 +3909,18 @@ window.directApplyJob = function (jobId, event) {
 // Render Multi-Channel Contact Buttons
 function renderContactButton(job) {
   if (isJobLocked(job)) {
+    const contacts = extractJobContacts(job);
+    const deadTxt = (contacts.deadline_display || job.deadline || '').trim();
     return `
-      <div class="locked-contact-card" style="padding: 16px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 12px; text-align: center; margin-bottom: 12px;">
-        <i class="fa-solid fa-lock" style="font-size: 1.5rem; color: #ef4444; margin-bottom: 8px;"></i>
-        <div style="font-weight: 700; color: #991b1b; font-size: 0.95rem;">Pendaftaran Lowongan Telah Ditutup</div>
-        <div style="font-size: 0.8rem; color: #b91c1c; margin-top: 4px;">Batas pengumpulan berkas lamaran telah berakhir pada ${escapeHtml(job.deadline || 'periode sebelumnya')}. Silakan cek lowongan aktif lainnya.</div>
+      <div class="locked-contact-card">
+        <div class="locked-contact-badge"><i class="fa-solid fa-lock"></i> EXPIRED</div>
+        <div class="locked-contact-title">Pendaftaran Ditutup / Terkunci</div>
+        <div class="locked-contact-desc">
+          Lowongan ini sudah <strong>EXPIRED</strong>${deadTxt ? ` (batas waktu: ${escapeHtml(deadTxt)})` : ''}. Semua tombol lamaran &amp; kontak rekruter telah dinonaktifkan.
+        </div>
+        <button type="button" class="btn-locked-apply-blocked" disabled aria-disabled="true">
+          <i class="fa-solid fa-ban"></i> Lamaran Ditutup (EXPIRED)
+        </button>
       </div>
     `;
   }
