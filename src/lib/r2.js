@@ -158,27 +158,34 @@ export async function uploadFileToR2(env, file, options = {}) {
         throw new Error('Storage belum dikonfigurasi (R2_BUCKET atau SUPABASE_URL/SUPABASE_KEY diperlukan).');
     }
 
-    // 2. Supabase Storage bucket "uploads" (if bucket exists & allows upload)
+    // 2. Supabase Storage bucket "uploads" (with strict timeout so Worker never hangs 504)
     try {
-        const uploadRes = await fetch(`${sbUrl}/storage/v1/object/uploads/${encodeURIComponent(key)}`, {
-            method: 'POST',
-            headers: {
-                'apikey': sbKey,
-                'Authorization': `Bearer ${sbKey}`,
-                'Content-Type': validation.contentType,
-                'x-upsert': 'true'
-            },
-            body: buffer
-        });
-        if (uploadRes.ok) {
-            return {
-                key,
-                url: `/uploads/${key}`,
-                size: file.size,
-                contentType: validation.contentType,
-                originalName: file.name || key,
-                storage: 'supabase-storage'
-            };
+        const upCtrl = new AbortController();
+        const upTimer = setTimeout(() => upCtrl.abort(), 10000);
+        try {
+            const uploadRes = await fetch(`${sbUrl}/storage/v1/object/uploads/${encodeURIComponent(key)}`, {
+                method: 'POST',
+                signal: upCtrl.signal,
+                headers: {
+                    'apikey': sbKey,
+                    'Authorization': `Bearer ${sbKey}`,
+                    'Content-Type': validation.contentType,
+                    'x-upsert': 'true'
+                },
+                body: buffer
+            });
+            if (uploadRes.ok) {
+                return {
+                    key,
+                    url: `/uploads/${key}`,
+                    size: file.size,
+                    contentType: validation.contentType,
+                    originalName: file.name || key,
+                    storage: 'supabase-storage'
+                };
+            }
+        } finally {
+            clearTimeout(upTimer);
         }
     } catch { /* fall through to Supabase DB blob storage */ }
 
@@ -236,15 +243,23 @@ export async function getUploadResponseFromR2(env, rawKey) {
     const { url: sbUrl, key: sbKey } = getSupabaseCreds(env);
     if (!sbUrl || !sbKey) return null;
 
-    // 2. Supabase Storage
+    // 2. Supabase Storage (with strict timeout)
     try {
-        const sbRes = await fetch(`${sbUrl}/storage/v1/object/public/uploads/${encodeURIComponent(key)}`);
-        if (sbRes.ok) {
-            const headers = new Headers();
-            headers.set('Content-Type', sbRes.headers.get('Content-Type') || getFallbackContentType(key));
-            headers.set('Cache-Control', 'public, max-age=31536000, immutable');
-            headers.set('X-Content-Type-Options', 'nosniff');
-            return new Response(sbRes.body, { headers });
+        const getCtrl = new AbortController();
+        const getTimer = setTimeout(() => getCtrl.abort(), 6000);
+        try {
+            const sbRes = await fetch(`${sbUrl}/storage/v1/object/public/uploads/${encodeURIComponent(key)}`, {
+                signal: getCtrl.signal
+            });
+            if (sbRes.ok) {
+                const headers = new Headers();
+                headers.set('Content-Type', sbRes.headers.get('Content-Type') || getFallbackContentType(key));
+                headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+                headers.set('X-Content-Type-Options', 'nosniff');
+                return new Response(sbRes.body, { headers });
+            }
+        } finally {
+            clearTimeout(getTimer);
         }
     } catch { /* check DB fallback */ }
 

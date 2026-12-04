@@ -5050,10 +5050,14 @@ async function populateOfficialVacanciesFromSystem(keyword = 'lowongan', isBackg
   // Guarantee seed data exists for the selected platform immediately (Zero empty state!)
   ensurePlatformVacancies(activePlatform);
 
-  // 2. Fetch real live portal jobs from /api/live-jobs
+  // 2. Fetch real live portal jobs from /api/live-jobs (authenticated admin-only)
   let newArrivalsCount = 0;
   try {
-    const { ok, data: json } = await safeFetchJson(getApiEndpoint(`/api/live-jobs?keyword=${encodeURIComponent(keyword || 'lowongan')}&platform=${encodeURIComponent(activePlatform || 'all')}`));
+    const liveToken = getAdminToken();
+    const { ok, data: json } = await safeFetchJson(
+      getApiEndpoint(`/api/live-jobs?keyword=${encodeURIComponent(keyword || 'lowongan')}&platform=${encodeURIComponent(activePlatform || 'all')}`),
+      liveToken ? { headers: { 'Authorization': `Bearer ${liveToken}` } } : {}
+    );
     if (ok && json && json.success && Array.isArray(json.data) && json.data.length > 0) {
       json.data.forEach(lj => {
         const exists = OFFICIAL_VACANCIES_DB.some(o => 

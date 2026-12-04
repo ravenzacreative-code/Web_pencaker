@@ -52,6 +52,91 @@ import {
 
 const app = new Hono();
 
+// ==========================================
+// 0. EDGE WAF: HOST ALLOWLIST, METHOD FIREWALL & SCANNER BLOCKER
+//    Runs at t=0ms BEFORE routing, CORS, ASSETS, or Supabase!
+// ==========================================
+const ALLOWED_HOSTNAMES = new Set([
+    'kitakerja.biz.id',
+    'www.kitakerja.biz.id',
+    'web-pencaker.ravenzacreative.workers.dev',
+    'localhost',
+    '127.0.0.1'
+]);
+
+const ALLOWED_HTTP_METHODS = new Set(['GET', 'HEAD', 'OPTIONS', 'POST', 'PUT', 'PATCH', 'DELETE']);
+const SAFE_READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+// Matches automated backup/dump/CMS/config scanner probes (e.g. /backup-december-2026.zip, /mysql.bak, /april.sql, /api.zip, /.env, /wp-login.php)
+const BLOCKED_SCANNER_EXT_RE = /\.(?:sql|zip|tar|gz|tgz|bz2|rar|7z|bak|backup|old|orig|save|swp|swo|env|ini|cfg|conf|log|db|sqlite|sqlite3|mdb|dump|php|phtml|phar|asp|aspx|jsp|jspx|cgi|pl|py|sh|bat|cmd|yml|yaml|toml|pem|key|crt|p12|pfx)$/i;
+const BLOCKED_SCANNER_PATH_RE = /^\/(?:\.git|\.env|\.htaccess|\.htpasswd|\.svn|\.hg|\.aws|\.docker|\.vscode|\.idea|wp-admin|wp-login|wp-content|wp-includes|xmlrpc|phpmyadmin|pma|myadmin|adminer|mysql|backup|backups|dbbackup|dump|dumps|database|cgi-bin|server-status|server-info|vendor\/phpunit|actuator|console|config\.|settings\.php|phpinfo|info\.php|shell|eval-stdin)/i;
+
+app.use('*', async (c, next) => {
+    const reqUrl = new URL(c.req.url);
+    const rawHost = (c.req.header('host') || reqUrl.hostname || '').split(':')[0].trim().toLowerCase();
+
+    // 1. Strict Host Header Allowlist (blocks domain fronting / cache poisoning e.g. Host: www.bing.com / news.google.com)
+    if (!rawHost || (!ALLOWED_HOSTNAMES.has(rawHost) && !rawHost.endsWith('.workers.dev'))) {
+        return new Response('Misdirected Request', {
+            status: 421,
+            headers: {
+                'Content-Type': 'text/plain; charset=UTF-8',
+                'Cache-Control': 'no-store'
+            }
+        });
+    }
+
+    const method = (c.req.method || 'GET').toUpperCase();
+    const pathname = reqUrl.pathname || '/';
+    const isApiRoute = pathname.startsWith('/api/') || pathname.startsWith('/public/api/') || pathname.startsWith('/job_portal/api/');
+
+    // 2. Strict HTTP Method Firewall (blocks PURGE, TRACE, PROPFIND, etc. + blocks non-API PUT/POST/PATCH/DELETE)
+    if (!ALLOWED_HTTP_METHODS.has(method) || (!isApiRoute && !SAFE_READ_METHODS.has(method))) {
+        return new Response('Method Not Allowed', {
+            status: 405,
+            headers: {
+                'Content-Type': 'text/plain; charset=UTF-8',
+                'Allow': isApiRoute ? 'GET, POST, PUT, PATCH, DELETE, OPTIONS' : 'GET, HEAD, OPTIONS',
+                'Cache-Control': 'public, max-age=3600'
+            }
+        });
+    }
+
+    // 3. Automated Backup / Dump / CMS Scanner Blocker (0ms Edge 403, never touches ASSETS or Supabase)
+    if (BLOCKED_SCANNER_PATH_RE.test(pathname) || (BLOCKED_SCANNER_EXT_RE.test(pathname) && !pathname.startsWith('/uploads/'))) {
+        return new Response('Forbidden', {
+            status: 403,
+            headers: {
+                'Content-Type': 'text/plain; charset=UTF-8',
+                'Cache-Control': 'public, max-age=3600'
+            }
+        });
+    }
+
+    // 4. Early Auth + Rate-Limit Gate for destructive API write methods (PUT/PATCH/DELETE)
+    //    Rejects unauthenticated bot floods BEFORE parsing body or touching Supabase!
+    if (isApiRoute && (method === 'PUT' || method === 'PATCH' || method === 'DELETE')) {
+        const authHeader = (c.req.header('authorization') || '').trim();
+        if (!authHeader.startsWith('Bearer ') || authHeader.length < 24) {
+            const clientIp = SecureEnvVault.getClientIp(c);
+            const rl = SecureEnvVault.checkRateLimit(`unauth_write:${clientIp}`, 15, 5 * 60 * 1000);
+            if (!rl.allowed) {
+                return c.json({ error: 'Too Many Requests' }, 429, { 'Retry-After': String(rl.retryAfterSec) });
+            }
+            return c.json({ error: 'Unauthorized: Bearer token required.' }, 401);
+        }
+    }
+
+    await next();
+});
+
+// Global safe error boundary so unhandled exceptions never crash raw 500s
+app.onError((err, c) => {
+    const msg = SecureEnvVault.sanitizeErrorMessage(err);
+    const status = (err && Number(err.status) >= 400 && Number(err.status) < 600) ? Number(err.status) : 500;
+    return c.json({ success: false, error: msg }, status);
+});
+
 // Security headers & URL normalization via SecureEnvVault
 app.use('*', async (c, next) => {
     await next();
@@ -332,6 +417,8 @@ const EDGE_CACHE_PATHS = [
 ];
 
 const _workerApiStaleCache = new Map();
+const _inflightEdgeFetches = new Map();
+const _inflightImageFetches = new Map();
 
 function saveStaleFallback(key, payload) {
     if (_workerApiStaleCache.size > 30) {
@@ -453,13 +540,32 @@ async function withEdgeCache(c, ttlSeconds, fetcher, options = {}) {
     }
 
     try {
-        const [payload, dataStamp] = await Promise.all([
-            fetcher(),
-            checkStamp ? getSupabaseChangeStamp(c.env) : Promise.resolve('')
-        ]);
-        saveStaleFallback(stableKey, payload);
-        const jsonBody = JSON.stringify(payload);
-        const etag = computeApiEtag(jsonBody);
+        // Singleflight request coalescing: if N concurrent requests hit a cache miss for the same key,
+        // ONLY 1 upstream Supabase fetch runs — eliminates Cache Stampede & 504 timeouts!
+        const flightKey = bypass ? '' : stableKey;
+        let flight = flightKey ? _inflightEdgeFetches.get(flightKey) : null;
+        if (!flight) {
+            flight = (async () => {
+                const [payload, dataStamp] = await Promise.all([
+                    fetcher(),
+                    checkStamp ? getSupabaseChangeStamp(c.env) : Promise.resolve('')
+                ]);
+                const jsonBody = JSON.stringify(payload);
+                const etag = computeApiEtag(jsonBody);
+                saveStaleFallback(stableKey, payload);
+                return { jsonBody, etag, dataStamp };
+            })();
+            if (flightKey) {
+                _inflightEdgeFetches.set(flightKey, flight);
+                flight.finally(() => {
+                    if (_inflightEdgeFetches.get(flightKey) === flight) {
+                        _inflightEdgeFetches.delete(flightKey);
+                    }
+                });
+            }
+        }
+
+        const { jsonBody, etag, dataStamp } = await flight;
 
         if (cache && !bypass) {
             const cacheRes = new Response(jsonBody, {
@@ -819,9 +925,12 @@ app.get('/api/company-image', async (c) => {
             .trim();
 
         const wikiUrl = `https://id.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(cleanName)}&gsrlimit=1&prop=pageimages&piprop=thumbnail&pithumbsize=800&format=json`;
+        const wikiCtrl = new AbortController();
+        const wikiTimer = setTimeout(() => wikiCtrl.abort(), 4500);
         const wikiRes = await fetch(wikiUrl, {
+            signal: wikiCtrl.signal,
             headers: { 'User-Agent': 'JobPortalApp/1.0' }
-        }).catch(() => null);
+        }).catch(() => null).finally(() => clearTimeout(wikiTimer));
 
         if (wikiRes && wikiRes.ok) {
             const data = await wikiRes.json();
@@ -918,7 +1027,7 @@ app.get('/api/jobs/:id/image/:slot', async (c) => {
         const slot = c.req.param('slot') || 'poster';
         const reqUrl = new URL(c.req.url);
         const versionParam = reqUrl.searchParams.get('v') || '';
-        const bypass = reqUrl.searchParams.has('_t') || (c.req.header('cache-control') || '').includes('no-cache');
+        const bypass = reqUrl.searchParams.has('_t') || reqUrl.searchParams.get('fresh') === '1';
         const ifNoneMatch = (c.req.header('if-none-match') || '').trim();
         const cache = typeof caches !== 'undefined' ? caches.default : null;
         const cacheKey = new Request(reqUrl.toString(), { method: 'GET' });
@@ -927,7 +1036,7 @@ app.get('/api/jobs/:id/image/:slot', async (c) => {
             const cachedRes = await cache.match(cacheKey);
             if (cachedRes) {
                 const cachedEtag = cachedRes.headers.get('etag');
-                if (ifNoneMatch && cachedEtag && ifNoneMatch === cachedEtag) {
+                if (etagMatches(ifNoneMatch, cachedEtag)) {
                     return new Response(null, { status: 304, headers: cachedRes.headers });
                 }
                 const hitHeaders = new Headers(cachedRes.headers);
@@ -939,7 +1048,22 @@ app.get('/api/jobs/:id/image/:slot', async (c) => {
             }
         }
 
-        const val = await getJobImageValue(c.env, id, slot);
+        // Singleflight coalescing for concurrent image reads (prevents DB stampede on job posters)
+        const imgFlightKey = `${id}:${slot}`;
+        let imgFlight = !bypass ? _inflightImageFetches.get(imgFlightKey) : null;
+        if (!imgFlight) {
+            imgFlight = getJobImageValue(c.env, id, slot);
+            if (!bypass) {
+                _inflightImageFetches.set(imgFlightKey, imgFlight);
+                imgFlight.finally(() => {
+                    if (_inflightImageFetches.get(imgFlightKey) === imgFlight) {
+                        _inflightImageFetches.delete(imgFlightKey);
+                    }
+                });
+            }
+        }
+
+        const val = await imgFlight;
         if (!val) return c.json({ error: 'Gambar tidak ditemukan' }, 404);
 
         const cacheControl = versionParam
@@ -959,7 +1083,7 @@ app.get('/api/jobs/:id/image/:slot', async (c) => {
                 'X-Worker-Cache': 'MISS'
             };
 
-            if (ifNoneMatch && ifNoneMatch === etag) {
+            if (etagMatches(ifNoneMatch, etag)) {
                 return new Response(null, { status: 304, headers });
             }
 
@@ -1368,19 +1492,13 @@ app.delete('/api/upload/:key', requireAdminAuth, async (c) => {
 
 app.get('/uploads/:key', async (c) => {
     const key = c.req.param('key');
-    const r2Response = await getUploadResponseFromR2(c.env, key);
-    if (r2Response) {
-        return r2Response;
-    }
 
-    // Fallback to static assets in public/uploads/ (e.g. mascot PNGs)
+    // 1. Check bundled static assets FIRST (logos, favicons, mascots -> ~1ms, ZERO Supabase queries!)
     if (c.env?.ASSETS) {
         const assetRes = await c.env.ASSETS.fetch(c.req.raw);
         if (assetRes.status !== 404) {
             const outHeaders = new Headers(assetRes.headers);
-            if (!outHeaders.get('cache-control')) {
-                outHeaders.set('Cache-Control', 'public, max-age=2592000, s-maxage=2592000, stale-while-revalidate=604800');
-            }
+            outHeaders.set('Cache-Control', 'public, max-age=31536000, immutable');
             return new Response(assetRes.body, {
                 status: assetRes.status,
                 headers: outHeaders
@@ -1388,13 +1506,20 @@ app.get('/uploads/:key', async (c) => {
         }
     }
 
+    // 2. Dynamic uploaded objects (R2 / Supabase Storage / DB fallback)
+    const r2Response = await getUploadResponseFromR2(c.env, key);
+    if (r2Response) {
+        return r2Response;
+    }
+
     return c.json({ error: 'File tidak ditemukan' }, 404);
 });
 
 // ==========================================
-// 9. LIVE JOBS & SCOUT API
+// 9. LIVE JOBS & SCOUT API (STRICTLY ADMIN-ONLY!)
+//    Prevents external bots from triggering outbound bing.com / news.google.com fetches.
 // ==========================================
-app.get('/api/live-jobs', async (c) => {
+app.get('/api/live-jobs', requireAdminAuth, async (c) => {
     try {
         const keyword = c.req.query('keyword') || '';
         const location = c.req.query('location') || '';
@@ -1410,7 +1535,7 @@ app.get('/api/live-jobs', async (c) => {
     }
 });
 
-app.get('/api/admin/live-jobs', async (c) => {
+app.get('/api/admin/live-jobs', requireAdminAuth, async (c) => {
     try {
         const keyword = c.req.query('keyword') || '';
         const location = c.req.query('location') || '';
@@ -1468,8 +1593,8 @@ async function handleGenerateDork(c) {
     return c.json({ success: true, ...result });
 }
 
-app.all('/api/admin/generate-dork', handleGenerateDork);
-app.all('/api/generate-dork', handleGenerateDork);
+app.all('/api/admin/generate-dork', requireAdminAuth, handleGenerateDork);
+app.all('/api/generate-dork', requireAdminAuth, handleGenerateDork);
 
 // ==========================================
 // 10. FRONTEND ROUTES & STATIC ASSETS FALLBACK

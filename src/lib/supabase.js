@@ -80,6 +80,10 @@ export async function supabaseFetch(env, path, options = {}) {
 
     const endpoint = `${url}/rest/v1/${path}`;
     const serviceKey = vault.getSupabaseServiceKey();
+    const method = String(options.method || 'GET').toUpperCase();
+    const isReadOnly = method === 'GET' || method === 'HEAD';
+    const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : (isReadOnly ? 7500 : 12000);
+    const maxAttempts = isReadOnly ? 2 : 1;
     let lastError = null;
 
     for (const apiKey of candidateKeys) {
@@ -90,26 +94,54 @@ export async function supabaseFetch(env, path, options = {}) {
             ...(options.headers || {})
         };
 
-        const res = await fetch(endpoint, {
-            ...options,
-            headers
-        });
+        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), timeoutMs);
+            try {
+                const fetchOpts = { ...options, headers, signal: controller.signal };
+                delete fetchOpts.timeoutMs;
+                const res = await fetch(endpoint, fetchOpts);
 
-        if (res.ok) {
-            if (!serviceKey || apiKey !== serviceKey) {
-                cachedWorkingKey = apiKey;
+                if (res.ok) {
+                    if (!serviceKey || apiKey !== serviceKey) {
+                        cachedWorkingKey = apiKey;
+                    }
+                    const text = await res.text();
+                    if (!text) return null;
+                    return JSON.parse(text);
+                }
+
+                const errText = await res.text();
+                lastError = new Error(SecureEnvVault.sanitizeErrorMessage(`Supabase error (${res.status}): ${errText}`));
+
+                const isKeyError = res.status === 401 || (res.status === 403 && errText.includes('Invalid API key'));
+                if (isKeyError) {
+                    break; // try next candidate key
+                }
+
+                const isTransientUpstream = res.status === 502 || res.status === 503 || res.status === 504 || res.status === 429;
+                if (isTransientUpstream && attempt < maxAttempts) {
+                    await new Promise(r => setTimeout(r, 250));
+                    continue;
+                }
+                throw lastError;
+            } catch (err) {
+                const isAbort = err && (err.name === 'AbortError' || String(err.message || '').includes('aborted'));
+                if (isAbort) {
+                    lastError = new Error(`Supabase upstream timeout (${timeoutMs}ms)`);
+                } else {
+                    lastError = err;
+                }
+                if (attempt < maxAttempts && (isAbort || !String(lastError?.message || '').includes('Supabase error (4'))) {
+                    await new Promise(r => setTimeout(r, 200));
+                    continue;
+                }
+                if (String(lastError?.message || '').includes('Supabase error (4')) {
+                    throw lastError;
+                }
+            } finally {
+                clearTimeout(timer);
             }
-            const text = await res.text();
-            if (!text) return null;
-            return JSON.parse(text);
-        }
-
-        const errText = await res.text();
-        lastError = new Error(SecureEnvVault.sanitizeErrorMessage(`Supabase error (${res.status}): ${errText}`));
-
-        const isKeyError = res.status === 401 || (res.status === 403 && errText.includes('Invalid API key'));
-        if (!isKeyError) {
-            throw lastError;
         }
     }
 
@@ -383,10 +415,13 @@ export async function getJobsVersion(env) {
 export async function getSupabaseChangeStamp(env) {
     const { url, key: apiKey } = getSupabaseConfig(env);
     if (!url || !apiKey) return '';
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3500);
     try {
         const res = await fetch(
             `${url}/rest/v1/jobs?status=neq.system_analytics&select=id,updated_at,status&order=updated_at.desc.nullslast,id.desc&limit=1`,
             {
+                signal: controller.signal,
                 headers: {
                     'apikey': apiKey,
                     'Authorization': `Bearer ${apiKey}`,
@@ -401,6 +436,8 @@ export async function getSupabaseChangeStamp(env) {
         return `${contentRange}|${top.id || 0}|${top.updated_at || ''}|${top.status || ''}`;
     } catch {
         return '';
+    } finally {
+        clearTimeout(timer);
     }
 }
 
