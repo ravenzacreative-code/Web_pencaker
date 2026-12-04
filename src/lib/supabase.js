@@ -232,20 +232,27 @@ export async function getJobs(env, { status = 'all', category = 'all', location 
     if (category && category !== 'all') params.push(`category=eq.${encodeURIComponent(category)}`);
     if (location && location !== 'all') params.push(`location=ilike.*${encodeURIComponent(location)}*`);
 
-    // Fetch lightweight metadata (~95 KB) + lightweight image/flyer pointers in parallel (avoids 16+ MB base64 500 OOM/timeout)
-    const MAX_FAST_FLYER_SLOTS = 6;
-    const flyerSlotQueries = Array.from({ length: MAX_FAST_FLYER_SLOTS }, (_, idx) =>
-        supabaseFetch(env, `jobs?${statusFilter}&select=id&flyer_images->>${idx}=not.is.null`).catch(() => [])
-    );
-
-    const [rows, posterDataRows, posterUrlRows, coverDataRows, coverUrlRows, ...flyerSlotRows] = await Promise.all([
+    // Fetch lightweight metadata (~95 KB) + lightweight image/flyer pointers in parallel
+    // Probe flyer_images slots adaptively (stop early once a slot is empty -> saves 4-5 Supabase queries per miss!)
+    const [rows, posterDataRows, posterUrlRows, coverDataRows, coverUrlRows, flyerSlot0Rows] = await Promise.all([
         supabaseFetch(env, `jobs?${params.join('&')}&select=${LIGHT_JOB_COLS}`),
         supabaseFetch(env, 'jobs?select=id&poster_image=like.data:*').catch(() => []),
         supabaseFetch(env, 'jobs?select=id,poster_image&poster_image=not.like.data:*&poster_image=not.is.null&poster_image=neq.').catch(() => []),
         supabaseFetch(env, 'jobs?select=id&cover_image=like.data:*').catch(() => []),
         supabaseFetch(env, 'jobs?select=id,cover_image&cover_image=not.like.data:*&cover_image=not.is.null&cover_image=neq.').catch(() => []),
-        ...flyerSlotQueries
+        supabaseFetch(env, `jobs?${statusFilter}&select=id&flyer_images->>0=not.is.null`).catch(() => [])
     ]);
+
+    const flyerSlotRows = [Array.isArray(flyerSlot0Rows) ? flyerSlot0Rows : []];
+    const MAX_FAST_FLYER_SLOTS = 6;
+    if (flyerSlotRows[0].length > 0) {
+        for (let idx = 1; idx < MAX_FAST_FLYER_SLOTS; idx++) {
+            const nextSlot = await supabaseFetch(env, `jobs?${statusFilter}&select=id&flyer_images->>${idx}=not.is.null`).catch(() => []);
+            const arr = Array.isArray(nextSlot) ? nextSlot : [];
+            if (arr.length === 0) break;
+            flyerSlotRows.push(arr);
+        }
+    }
 
     const posterDataSet = new Set((Array.isArray(posterDataRows) ? posterDataRows : []).map(r => r.id));
     const posterUrlMap = new Map((Array.isArray(posterUrlRows) ? posterUrlRows : []).map(r => [r.id, r.poster_image]));
@@ -367,6 +374,35 @@ export async function getJobsVersion(env) {
     );
     const list = Array.isArray(rows) ? rows : [];
     return `${list.length}:${list.map(r => `${r.id}-${r.status}-${r.is_featured ? 1 : 0}-${r.updated_at || ''}-${r.title || ''}-${r.deadline || ''}`).join('|')}`;
+}
+
+/**
+ * Ultra-lightweight 1-query change stamp for change-driven Edge Cache validation.
+ * Excludes high-churn system_analytics click rows so visitor clicks never bust the job cache.
+ */
+export async function getSupabaseChangeStamp(env) {
+    const { url, apiKeys } = getSupabaseConfig(env);
+    const apiKey = apiKeys[0];
+    if (!url || !apiKey) return '';
+    try {
+        const res = await fetch(
+            `${url}/rest/v1/jobs?status=neq.system_analytics&select=id,updated_at,status&order=updated_at.desc.nullslast,id.desc&limit=1`,
+            {
+                headers: {
+                    'apikey': apiKey,
+                    'Authorization': `Bearer ${apiKey}`,
+                    'Prefer': 'count=exact'
+                }
+            }
+        );
+        if (!res.ok) return '';
+        const contentRange = res.headers.get('content-range') || '';
+        const rows = await res.json().catch(() => []);
+        const top = Array.isArray(rows) && rows[0] ? rows[0] : {};
+        return `${contentRange}|${top.id || 0}|${top.updated_at || ''}|${top.status || ''}`;
+    } catch {
+        return '';
+    }
 }
 
 export async function getJobById(env, id) {

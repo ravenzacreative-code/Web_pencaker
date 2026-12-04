@@ -108,6 +108,10 @@ export class SecureEnvVault {
         return this.#readString('SESSION_SECRET');
     }
 
+    getWebhookSecret() {
+        return this.#readString('WEBHOOK_SECRET') || this.#readString('SESSION_SECRET');
+    }
+
     getGeminiApiKey() {
         return this.#readString('GEMINI_API_KEY');
     }

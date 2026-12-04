@@ -18,6 +18,7 @@ import {
     getSupabaseConfig,
     getJobs,
     getJobsVersion,
+    getSupabaseChangeStamp,
     getJobImageValue,
     getJobById,
     addJob,
@@ -317,6 +318,7 @@ function normalizeJobPayload(body, isCreate = true) {
 }
 
 const EDGE_CACHE_PATHS = [
+    '/api/bootstrap',
     '/api/jobs',
     '/api/jobs?status=published',
     '/api/jobs?status=active',
@@ -339,68 +341,160 @@ function saveStaleFallback(key, payload) {
     _workerApiStaleCache.set(key, { payload, savedAt: Date.now() });
 }
 
-async function withEdgeCache(c, ttlSeconds, fetcher) {
+function computeApiEtag(text) {
+    const str = String(text || '');
+    let h1 = 2166136261;
+    let h2 = 0x9e3779b9;
+    const len = str.length;
+    const step = Math.max(1, Math.floor(len / 512));
+    for (let i = 0; i < len; i += step) {
+        const ch = str.charCodeAt(i);
+        h1 ^= ch;
+        h1 = Math.imul(h1, 16777619);
+        h2 ^= (ch + (i & 255));
+        h2 = Math.imul(h2, 2246822519);
+    }
+    return `"api-${len}-${(h1 >>> 0).toString(36)}${(h2 >>> 0).toString(36)}"`;
+}
+
+function constantTimeSecretEqual(a, b) {
+    const sa = String(a || '');
+    const sb = String(b || '');
+    if (!sa || !sb) return false;
+    const maxLen = Math.max(sa.length, sb.length);
+    let diff = sa.length ^ sb.length;
+    for (let i = 0; i < maxLen; i++) {
+        diff |= (i < sa.length ? sa.charCodeAt(i) : 0) ^ (i < sb.length ? sb.charCodeAt(i) : 0);
+    }
+    return diff === 0;
+}
+
+/**
+ * Change-Driven Edge Cache with ETag / 304 Not Modified & Lightweight Stamp Revalidation:
+ * - Stores payload in Cloudflare Edge Cache up to ttlSeconds (e.g. 24h)
+ * - Instantly invalidated on any Admin write OR Supabase Database Webhook (/api/webhook/supabase)
+ * - After softTtlSeconds (default 30m), runs 1 tiny Supabase stamp query; if nothing changed in
+ *   Supabase, skips the full fetcher completely and returns 304 / cached response!
+ */
+async function withEdgeCache(c, ttlSeconds, fetcher, options = {}) {
     const cache = typeof caches !== 'undefined' ? caches.default : null;
     const reqUrl = new URL(c.req.url);
-    const bypass = reqUrl.searchParams.has('_t') || (c.req.header('cache-control') || '').includes('no-cache');
+    const bypass = reqUrl.searchParams.has('_t') || reqUrl.searchParams.get('fresh') === '1';
+    const ifNoneMatch = (c.req.header('if-none-match') || '').trim();
     const stableKey = reqUrl.pathname + (reqUrl.searchParams.toString() ? '?' + reqUrl.searchParams.toString() : '');
     const cacheKey = new Request(reqUrl.toString(), { method: 'GET' });
+    const softTtlMs = (Number(options.softTtl) > 0 ? Number(options.softTtl) : Math.min(ttlSeconds, 1800)) * 1000;
+    const checkStamp = options.checkStamp === true;
+
+    const buildClientHeaders = (etag, cacheState) => ({
+        'Content-Type': 'application/json; charset=UTF-8',
+        'Cache-Control': 'no-cache, must-revalidate',
+        'ETag': etag,
+        'Vary': 'Accept-Encoding',
+        'X-Worker-Cache': cacheState
+    });
 
     if (cache && !bypass) {
         const hit = await cache.match(cacheKey);
         if (hit) {
-            const hitHeaders = new Headers(hit.headers);
-            hitHeaders.set('Cache-Control', 'no-cache, no-store, must-revalidate');
-            hitHeaders.set('X-Worker-Cache', 'HIT');
-            return new Response(hit.body, {
-                status: hit.status,
-                headers: hitHeaders
-            });
+            const cachedEtag = hit.headers.get('etag') || '';
+            const cachedAt = Number(hit.headers.get('x-cached-at') || 0);
+            const cachedStamp = hit.headers.get('x-data-stamp') || '';
+            const ageMs = cachedAt > 0 ? (Date.now() - cachedAt) : 0;
+
+            let stillFresh = !checkStamp || ageMs <= softTtlMs;
+
+            // Only after softTtl expires: check 1 tiny stamp query to see if Supabase actually changed
+            if (!stillFresh && checkStamp) {
+                const liveStamp = await getSupabaseChangeStamp(c.env);
+                if (liveStamp && cachedStamp && liveStamp === cachedStamp) {
+                    stillFresh = true;
+                    // Refresh X-Cached-At in Edge Cache without re-fetching heavy Supabase data
+                    const bodyClone = await hit.clone().text();
+                    const refreshedCacheRes = new Response(bodyClone, {
+                        status: 200,
+                        headers: {
+                            'Content-Type': 'application/json; charset=UTF-8',
+                            'Cache-Control': `public, max-age=${ttlSeconds}, s-maxage=${ttlSeconds}`,
+                            'ETag': cachedEtag,
+                            'X-Cached-At': String(Date.now()),
+                            'X-Data-Stamp': cachedStamp
+                        }
+                    });
+                    c.executionCtx?.waitUntil(cache.put(cacheKey, refreshedCacheRes));
+
+                    if (ifNoneMatch && cachedEtag && ifNoneMatch === cachedEtag) {
+                        return new Response(null, { status: 304, headers: buildClientHeaders(cachedEtag, 'REVALIDATED-304') });
+                    }
+                    return new Response(bodyClone, { status: 200, headers: buildClientHeaders(cachedEtag, 'REVALIDATED-HIT') });
+                }
+            }
+
+            if (stillFresh) {
+                if (ifNoneMatch && cachedEtag && ifNoneMatch === cachedEtag) {
+                    return new Response(null, { status: 304, headers: buildClientHeaders(cachedEtag, 'HIT-304') });
+                }
+                return new Response(hit.body, { status: hit.status, headers: buildClientHeaders(cachedEtag, 'HIT') });
+            }
         }
     }
 
     try {
-        const payload = await fetcher();
+        const [payload, dataStamp] = await Promise.all([
+            fetcher(),
+            checkStamp ? getSupabaseChangeStamp(c.env) : Promise.resolve('')
+        ]);
         saveStaleFallback(stableKey, payload);
         const jsonBody = JSON.stringify(payload);
+        const etag = computeApiEtag(jsonBody);
 
         if (cache && !bypass) {
             const cacheRes = new Response(jsonBody, {
                 status: 200,
                 headers: {
                     'Content-Type': 'application/json; charset=UTF-8',
-                    'Cache-Control': `public, max-age=${ttlSeconds}, s-maxage=${ttlSeconds}`
+                    'Cache-Control': `public, max-age=${ttlSeconds}, s-maxage=${ttlSeconds}`,
+                    'ETag': etag,
+                    'X-Cached-At': String(Date.now()),
+                    'X-Data-Stamp': dataStamp || ''
                 }
             });
             c.executionCtx?.waitUntil(cache.put(cacheKey, cacheRes));
         }
 
+        if (ifNoneMatch && ifNoneMatch === etag) {
+            return new Response(null, { status: 304, headers: buildClientHeaders(etag, 'MISS-304') });
+        }
+
         return new Response(jsonBody, {
             status: 200,
-            headers: {
-                'Content-Type': 'application/json; charset=UTF-8',
-                'Cache-Control': 'no-cache, no-store, must-revalidate',
-                'X-Worker-Cache': 'MISS'
-            }
+            headers: buildClientHeaders(etag, 'MISS')
         });
     } catch (err) {
         const stale = _workerApiStaleCache.get(stableKey);
         if (stale && stale.payload) {
-            return c.json(stale.payload, 200, {
-                'Cache-Control': 'public, max-age=15, s-maxage=15, stale-while-revalidate=60',
-                'X-Worker-Stale-Fallback': '1'
+            const staleBody = JSON.stringify(stale.payload);
+            const staleEtag = computeApiEtag(staleBody);
+            if (ifNoneMatch && ifNoneMatch === staleEtag) {
+                return new Response(null, { status: 304, headers: buildClientHeaders(staleEtag, 'STALE-304') });
+            }
+            return new Response(staleBody, {
+                status: 200,
+                headers: {
+                    ...buildClientHeaders(staleEtag, 'STALE-FALLBACK'),
+                    'X-Worker-Stale-Fallback': '1'
+                }
             });
         }
         throw err;
     }
 }
 
-function purgeEdgeCaches(c, jobId = null) {
+function purgeEdgeCachesForOrigin(origin, jobId = null, customPaths = null) {
     _workerApiStaleCache.clear();
     const cache = typeof caches !== 'undefined' ? caches.default : null;
-    if (!cache) return;
-    const origin = new URL(c.req.url).origin;
-    const paths = [...EDGE_CACHE_PATHS];
+    if (!cache || !origin) return Promise.resolve();
+    const paths = Array.isArray(customPaths) && customPaths.length > 0 ? [...customPaths] : [...EDGE_CACHE_PATHS];
     if (jobId !== null && jobId !== undefined && String(jobId).trim()) {
         const cleanId = encodeURIComponent(String(jobId).trim());
         paths.push(
@@ -412,24 +506,117 @@ function purgeEdgeCaches(c, jobId = null) {
             `/api/jobs/${cleanId}/image/flyer_3`
         );
     }
-    const tasks = paths.map(p => cache.delete(new Request(origin + p, { method: 'GET' })).catch(() => false));
-    c.executionCtx?.waitUntil(Promise.all(tasks));
+    return Promise.all(paths.map(p => cache.delete(new Request(origin + p, { method: 'GET' })).catch(() => false)));
+}
+
+function purgeEdgeCaches(c, jobId = null, customPaths = null) {
+    const origin = new URL(c.req.url).origin;
+    c.executionCtx?.waitUntil(purgeEdgeCachesForOrigin(origin, jobId, customPaths));
 }
 
 // ==========================================
-// 1. HEALTH & CONFIG
+// 1. HEALTH, BOOTSTRAP, CONFIG & WEBHOOK
 // ==========================================
 app.get('/api/health', (c) => {
     return c.json({
         status: 'ok',
         runtime: 'cloudflare-workers',
+        cacheMode: 'change-driven-etag',
         timestamp: new Date().toISOString()
     });
 });
 
+/**
+ * Consolidated single-request portal bootstrap:
+ * Replaces 4 separate initial Worker requests (/api/jobs, /api/master-data, /api/company-images, /api/config)
+ * with 1 Edge-Cached ETag/304 response that only refetches Supabase when data actually changes.
+ */
+app.get('/api/bootstrap', async (c) => {
+    try {
+        return await withEdgeCache(c, 86400, async () => {
+            const [jobs, masterData, companyImages, settings] = await Promise.all([
+                getJobs(c.env, { status: 'all' }),
+                getMasterData(c.env),
+                getCompanyImages(c.env),
+                getSettings(c.env)
+            ]);
+            const { url, publicKey } = getSupabaseConfig(c.env);
+            return {
+                success: true,
+                jobs,
+                masterData,
+                companyImages,
+                config: {
+                    supabaseUrl: url,
+                    supabaseKey: publicKey,
+                    whatsappNumber: settings.whatsapp_number || '6281234567890',
+                    cv_whatsapp: settings.cv_whatsapp || settings.whatsapp_number || '',
+                    cv_order_message: settings.cv_order_message || '',
+                    instagram_url: settings.instagram_url || '',
+                    tiktok_url: settings.tiktok_url || ''
+                }
+            };
+        }, { softTtl: 1800, checkStamp: true });
+    } catch (err) {
+        return c.json({ success: false, error: err.message }, 500);
+    }
+});
+
+/**
+ * Supabase Database Webhook Receiver (True Push-Based Change Invalidation):
+ * Configure in Supabase Dashboard -> Database -> Webhooks -> POST https://kitakerja.biz.id/api/webhook/supabase
+ * Header: x-webhook-secret: <WEBHOOK_SECRET or SESSION_SECRET>
+ * Immediately invalidates Cloudflare Edge Cache whenever any row changes directly in Supabase!
+ */
+app.post('/api/webhook/supabase', async (c) => {
+    try {
+        const vault = SecureEnvVault.from(c.env);
+        const expectedSecret = vault.getWebhookSecret();
+        const providedSecret = (
+            c.req.header('x-webhook-secret') ||
+            c.req.header('x-supabase-webhook-secret') ||
+            c.req.query('secret') ||
+            ''
+        ).trim();
+
+        if (!expectedSecret || !constantTimeSecretEqual(providedSecret, expectedSecret)) {
+            return c.json({ success: false, error: 'Unauthorized webhook signature' }, 401);
+        }
+
+        const payload = await c.req.json().catch(() => ({}));
+        const record = payload?.record || payload?.old_record || {};
+        // Ignore high-churn analytics row updates so visitor clicks don't wipe job cache
+        if (record?.status === 'system_analytics') {
+            return c.json({ success: true, purged: false, reason: 'analytics-ignored' });
+        }
+
+        const changedId = record?.id || null;
+        await purgeEdgeCachesForOrigin(new URL(c.req.url).origin, changedId);
+        return c.json({
+            success: true,
+            purged: true,
+            event: payload?.type || 'CHANGE',
+            table: payload?.table || 'jobs',
+            recordId: changedId
+        });
+    } catch (err) {
+        return c.json({ success: false, error: SecureEnvVault.sanitizeErrorMessage(err) }, 500);
+    }
+});
+
+app.post('/api/admin/purge-cache', requireAdminAuth, async (c) => {
+    try {
+        const body = await c.req.json().catch(() => ({}));
+        await purgeEdgeCachesForOrigin(new URL(c.req.url).origin, body?.jobId || null);
+        return c.json({ success: true, purged: true, message: 'Cache Cloudflare Edge berhasil diperbarui.' });
+    } catch (err) {
+        return c.json({ success: false, error: err.message }, 500);
+    }
+});
+
 app.get('/api/config', async (c) => {
     try {
-        return await withEdgeCache(c, 60, async () => {
+        return await withEdgeCache(c, 86400, async () => {
             const { url, publicKey } = getSupabaseConfig(c.env);
             const settings = await getSettings(c.env);
             return {
@@ -441,7 +628,7 @@ app.get('/api/config', async (c) => {
                 instagram_url: settings.instagram_url || '',
                 tiktok_url: settings.tiktok_url || ''
             };
-        });
+        }, { softTtl: 1800, checkStamp: true });
     } catch (err) {
         return c.json({ error: err.message }, 500);
     }
@@ -452,7 +639,7 @@ app.get('/api/config', async (c) => {
 // ==========================================
 app.get('/api/settings', async (c) => {
     try {
-        return await withEdgeCache(c, 60, () => getSettings(c.env));
+        return await withEdgeCache(c, 86400, () => getSettings(c.env), { softTtl: 1800, checkStamp: true });
     } catch (err) {
         return c.json({ error: err.message }, 500);
     }
@@ -474,10 +661,10 @@ app.post('/api/settings', requireAdminAuth, async (c) => {
 // ==========================================
 app.get('/api/bio-links', async (c) => {
     try {
-        return await withEdgeCache(c, 120, async () => {
+        return await withEdgeCache(c, 86400, async () => {
             const data = await getBioLinks(c.env);
             return { success: true, data };
-        });
+        }, { softTtl: 1800, checkStamp: true });
     } catch (err) {
         return c.json({ error: err.message }, 500);
     }
@@ -503,7 +690,7 @@ app.post('/api/bio-links/:id/click', async (c) => {
         const userAgent = c.req.header('user-agent') || '';
         const visitorHash = await vault.hashVisitorIdentity(body?.visitor_id || '', clientIp, userAgent);
         const result = await incrementBioLinkClick(c.env, linkId, visitorHash);
-        purgeEdgeCaches(c);
+        purgeEdgeCaches(c, null, ['/api/bio-links']);
         if (!result) return c.json({ success: false, error: 'Link tidak ditemukan' }, 404);
         return c.json({ success: true, data: result });
     } catch (err) {
@@ -593,10 +780,10 @@ app.post('/api/admin/logout', (c) => {
 // ==========================================
 app.get('/api/company-images', async (c) => {
     try {
-        return await withEdgeCache(c, 300, async () => {
+        return await withEdgeCache(c, 86400, async () => {
             const images = await getCompanyImages(c.env);
             return { success: true, data: images };
-        });
+        }, { softTtl: 1800, checkStamp: true });
     } catch (err) {
         return c.json({ error: err.message }, 500);
     }
@@ -658,14 +845,12 @@ app.get('/api/jobs', async (c) => {
         const education = c.req.query('education') || 'all';
         const search = c.req.query('search') || '';
 
-        // Trigger scheduled-job publishing asynchronously without blocking response latency
-        c.executionCtx?.waitUntil(checkAndPublishScheduledJobs(c.env));
-
-        const ttl = (category === 'all' && location === 'all' && education === 'all' && !search) ? 90 : 30;
+        const isDefaultFeed = category === 'all' && location === 'all' && education === 'all' && !search;
+        const ttl = isDefaultFeed ? 86400 : 300;
         return await withEdgeCache(c, ttl, async () => {
             const jobs = await getJobs(c.env, { status, category, location, education, search });
             return { success: true, data: jobs };
-        });
+        }, { softTtl: isDefaultFeed ? 1800 : 180, checkStamp: isDefaultFeed });
     } catch (err) {
         return c.json({ success: false, error: err.message }, 500);
     }
@@ -1000,10 +1185,10 @@ app.get('/api/admin/stats', requireAdminAuth, async (c) => {
 // ==========================================
 app.get('/api/master-data', async (c) => {
     try {
-        return await withEdgeCache(c, 120, async () => {
+        return await withEdgeCache(c, 86400, async () => {
             const data = await getMasterData(c.env);
             return { success: true, data };
-        });
+        }, { softTtl: 1800, checkStamp: true });
     } catch (err) {
         return c.json({ error: err.message }, 500);
     }
@@ -1052,10 +1237,10 @@ app.post('/api/master-data/reset', requireAdminAuth, async (c) => {
 // ==========================================
 app.get('/api/flyer-themes', async (c) => {
     try {
-        return await withEdgeCache(c, 60, async () => {
+        return await withEdgeCache(c, 86400, async () => {
             const themes = await getFlyerThemes(c.env);
             return { success: true, data: themes };
-        });
+        }, { softTtl: 1800, checkStamp: true });
     } catch (err) {
         return c.json({ error: err.message }, 500);
     }
@@ -1339,6 +1524,11 @@ app.all('*', async (c) => {
 export default {
     fetch: app.fetch,
     async scheduled(event, env, ctx) {
-        ctx.waitUntil(checkAndPublishScheduledJobs(env));
+        ctx.waitUntil((async () => {
+            const publishedCount = await checkAndPublishScheduledJobs(env);
+            if (publishedCount > 0) {
+                await purgeEdgeCachesForOrigin('https://kitakerja.biz.id');
+            }
+        })());
     }
 };

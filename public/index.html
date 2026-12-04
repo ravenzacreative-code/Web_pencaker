@@ -20,9 +20,10 @@
   <link rel="preload" href="./vendor/fontawesome/css/all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'">
   <noscript><link rel="stylesheet" href="./vendor/fontawesome/css/all.min.css"></noscript>
 
-  <link rel="stylesheet" href="./css/style.css?v=20261201_01">
-  <!-- Start Jobs Prefetch Immediately at t=0ms -->
-  <script>window.__initialJobsPrefetch = fetch('/api/jobs').then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });</script>
+  <link rel="stylesheet" href="./css/style.css?v=20261130_02">
+  <link rel="stylesheet" href="./css/style.css?v=20261204_01">
+  <!-- Start Single Consolidated Bootstrap Prefetch Immediately at t=0ms (1 Worker Request instead of 4, ETag/304 cached) -->
+  <script>window.__initialBootstrapPrefetch = fetch('/api/bootstrap').then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });</script>
   <!-- Supabase JS Client (Self-Hosted Local Vendor Asset) -->
   <script src="./vendor/supabase/supabase.min.js" defer></script>
 </head>
@@ -792,7 +793,8 @@
     </button>
   </div>
 
-  <script src="./js/app.js?v=20261201_01" defer></script>
+  <script src="./js/app.js?v=20261130_02" defer></script>
+  <script src="./js/app.js?v=20261204_01" defer></script>
 </body>
 
 </html>

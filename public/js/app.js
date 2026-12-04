@@ -589,12 +589,37 @@ function getOrCreateSupabaseClient(url, key, baseOpts) {
   return cache[cacheKey];
 }
 
+let _sharedBootstrapPromise = null;
+function getInitialBootstrapData(forceRefresh = false) {
+  if (forceRefresh) {
+    _sharedBootstrapPromise = null;
+    window.__initialBootstrapPrefetch = null;
+    return Promise.resolve(null);
+  }
+  if (_sharedBootstrapPromise) return _sharedBootstrapPromise;
+  if (window.__initialBootstrapPrefetch) {
+    _sharedBootstrapPromise = Promise.resolve(window.__initialBootstrapPrefetch)
+      .then((d) => (d && d.success ? d : null))
+      .catch(() => null);
+    return _sharedBootstrapPromise;
+  }
+  _sharedBootstrapPromise = safeFetchJson(getApiEndpoint('/api/bootstrap'))
+    .then(({ ok, data }) => (ok && data && data.success ? data : null))
+    .catch(() => null);
+  return _sharedBootstrapPromise;
+}
+
 async function initSupabaseClient() {
-  // Fetch runtime public /api/config and settings in background without blocking initial rendering
+  // Reuse consolidated /api/bootstrap config (0 extra Worker requests); fallback to /api/config only if unavailable
   (async () => {
     try {
-      const { ok, data } = await safeFetchJson(getApiEndpoint('/api/config'));
-      if (ok && data) {
+      const boot = await getInitialBootstrapData();
+      let data = boot && boot.config ? boot.config : null;
+      if (!data) {
+        const res = await safeFetchJson(getApiEndpoint('/api/config'));
+        if (res.ok && res.data) data = res.data;
+      }
+      if (data) {
         if (data.supabaseUrl && data.supabaseKey) {
           RUNTIME_SUPABASE_URL = data.supabaseUrl;
           RUNTIME_SUPABASE_KEY = data.supabaseKey;
@@ -792,31 +817,10 @@ function setupLiveJobsAutoSync() {
     loadJobs({ silent: true, bypassCache: true });
   });
 
-  // 3. Cross-device lightweight version polling (35s) + throttled focus/visibility sync
-  let _lastVersionCheckAt = Date.now();
-  const checkVersionAndSync = async (force = false) => {
-    if (document.visibilityState === 'hidden') return;
-    const now = Date.now();
-    if (!force && now - _lastVersionCheckAt < 18000) return;
-    _lastVersionCheckAt = now;
-    try {
-      const { ok, data: json } = await safeFetchJson(getApiEndpoint('/api/jobs/version?_t=' + now));
-      if (ok && json && json.success && typeof json.version === 'string') {
-        if (!_lastKnownJobsVersion) {
-          _lastKnownJobsVersion = json.version;
-        } else if (json.version !== _lastKnownJobsVersion) {
-          _lastKnownJobsVersion = json.version;
-          await loadJobs({ silent: true, bypassCache: true });
-        }
-      }
-    } catch (e) { }
-  };
-
-  _liveJobsPollTimer = setInterval(() => checkVersionAndSync(true), 35000);
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') checkVersionAndSync(false);
-  });
-  window.addEventListener('focus', () => checkVersionAndSync(false));
+  // 3. ZERO silent background polling!
+  // Data is now 100% change-driven via Cloudflare Edge Cache + ETag/304 + Supabase Database Webhook + Admin Cache Purge.
+  // No periodic setInterval or focus/visibility polling that silently hits Cloudflare/Supabase when nothing changed.
+  _liveJobsPollTimer = true;
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -868,9 +872,16 @@ window._companyImagesCache = { ...STATIC_COMPANY_IMAGES };
 
 async function loadCompanyImagesCache() {
   try {
-    const { ok, data: json } = await safeFetchJson(getApiEndpoint('/api/company-images'));
-    if (ok && json && json.success && json.data) {
-      window._companyImagesCache = { ...window._companyImagesCache, ...json.data };
+    const boot = await getInitialBootstrapData();
+    let imgData = boot && boot.companyImages ? boot.companyImages : null;
+    if (!imgData) {
+      const { ok, data: json } = await safeFetchJson(getApiEndpoint('/api/company-images'));
+      if (ok && json && json.success && json.data) {
+        imgData = json.data;
+      }
+    }
+    if (imgData && typeof imgData === 'object') {
+      window._companyImagesCache = { ...window._companyImagesCache, ...imgData };
       if (rawAllJobs && rawAllJobs.length > 0) {
         applyFiltersAndRender();
       }
@@ -1555,9 +1566,14 @@ async function loadMasterDataFilters() {
   let data = null;
 
   try {
-    const { ok, data: json } = await safeFetchJson(getApiEndpoint('/api/master-data'));
-    if (ok && json && json.success && json.data) {
-      data = json.data.allData || json.data;
+    const boot = await getInitialBootstrapData();
+    if (boot && boot.masterData) {
+      data = boot.masterData.allData || boot.masterData;
+    } else {
+      const { ok, data: json } = await safeFetchJson(getApiEndpoint('/api/master-data'));
+      if (ok && json && json.success && json.data) {
+        data = json.data.allData || json.data;
+      }
     }
   } catch (err) { }
 
@@ -1798,11 +1814,10 @@ async function loadJobs(options = {}) {
 
     const fetchLocalApi = async () => {
       try {
-        if (!bypassCache && window.__initialJobsPrefetch) {
-          const pre = await window.__initialJobsPrefetch;
-          window.__initialJobsPrefetch = null;
-          if (pre && pre.success && Array.isArray(pre.data)) {
-            return pre.data.map(window.cleanJobData).filter(isJobPubliclyVisible);
+        if (!bypassCache) {
+          const boot = await getInitialBootstrapData();
+          if (boot && Array.isArray(boot.jobs)) {
+            return boot.jobs.map(window.cleanJobData).filter(isJobPubliclyVisible);
           }
         }
         const endpoint = bypassCache ? `/api/jobs?_t=${Date.now()}` : '/api/jobs';
@@ -3635,6 +3650,7 @@ window.closeJobDetailAndBrowseActive = function () {
 
 // Notice for Locked / Expired Jobs
 window.showLockedNotice = function (jobTitle) {
+  showToast('error', `Lowongan "${jobTitle || 'Pekerjaan ini'}" berstatus CLOSED (Ditutup) dan tidak dapat dibuka.`);
   showToast('error', `Lowongan "${jobTitle || 'Pekerjaan ini'}" sudah EXPIRED (dikunci) dan tidak menerima lamaran baru.`);
 };
 
