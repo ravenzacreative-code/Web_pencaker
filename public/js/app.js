@@ -2627,7 +2627,7 @@ function renderJobs(jobs) {
       : 'Tanggal posting';
 
     return `${closedDividerHtml}
-      <div class="job-card ${isLocked ? 'job-card-locked' : ''}" data-id="${job.id}" ${isLocked ? `onclick="openJobDetail(${job.id}, event)"` : `onmouseenter="window.prefetchJobAssets && window.prefetchJobAssets(${job.id})" onpointerdown="window.prefetchJobAssets && window.prefetchJobAssets(${job.id})" onfocusin="window.prefetchJobAssets && window.prefetchJobAssets(${job.id})"`}>
+      <div class="job-card ${isLocked ? 'job-card-locked' : ''}" data-id="${job.id}" ${isLocked ? `onclick="openJobDetail(${job.id}, event)"` : ''}>
 
         <!-- Foto Sampul Kartu / Poster Preview with Lightbox trigger -->
         <div class="job-poster-preview" ${isLocked ? `onclick="event.stopPropagation(); openJobDetail(${job.id}, event)"` : `onclick="openJobPosterById(${job.id})"`}>
@@ -2732,10 +2732,6 @@ function renderJobs(jobs) {
       window.markPosterLoaded(img);
     }
   });
-  // Background-warm flyers for top 3 visible jobs on current page
-  const topIds = pageJobs.slice(0, 3).map(j => j.id);
-  const scheduleWarm = window.requestIdleCallback || ((fn) => setTimeout(fn, 550));
-  scheduleWarm(() => topIds.forEach(id => window.prefetchJobAssets(id)));
 }
 
 // Generate skill pills based on job properties

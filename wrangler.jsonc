@@ -10,10 +10,7 @@
     "run_worker_first": [
       "/api/*",
       "/public/api/*",
-      "/job_portal/api/*",
-      "/uploads/*",
-      "/admin",
-      "/cek-cv"
+      "/job_portal/api/*"
     ]
   },
   "vars": {
