@@ -354,41 +354,79 @@ SELECT
 WHERE NOT EXISTS (SELECT 1 FROM public.jobs WHERE status = 'system_analytics');
 
 -- ==============================================================
--- 8. ROW LEVEL SECURITY (RLS) & HAK AKSES ROLE
+-- 8. ROW LEVEL SECURITY (RLS) & HAK AKSES ROLE (STRICT PRODUCTION)
+--    - Browser publik (anon / sb_publishable_*) HANYA boleh SELECT data publik.
+--    - Semua INSERT / UPDATE / DELETE & data internal (analytics, settings, draft)
+--      WAJIB lewat Cloudflare Worker (service_role / sb_secret_*).
 -- ==============================================================
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon, authenticated;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM anon, authenticated;
+
 GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
-GRANT ALL ON ALL TABLES IN SCHEMA public TO anon, authenticated, service_role;
-GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated, service_role;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated, service_role;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO anon, authenticated, service_role;
+GRANT SELECT ON public.jobs, public.master_data, public.flyer_themes TO anon, authenticated;
+
+GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;
+GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO service_role;
 
 ALTER TABLE public.jobs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.master_data ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.flyer_themes ENABLE ROW LEVEL SECURITY;
 
+-- public.jobs: anon HANYA boleh membaca lowongan publik (draft/scheduled/system_* tersembunyi)
 DROP POLICY IF EXISTS "Public Read Jobs" ON public.jobs;
-CREATE POLICY "Public Read Jobs" ON public.jobs FOR SELECT USING (true);
 DROP POLICY IF EXISTS "Full Access Jobs" ON public.jobs;
-CREATE POLICY "Full Access Jobs" ON public.jobs FOR ALL USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "Service Role Full Access Jobs" ON public.jobs;
+CREATE POLICY "Public Read Jobs"
+    ON public.jobs FOR SELECT
+    TO anon, authenticated
+    USING (status IN ('published', 'active', 'closed', 'expired', 'locked'));
+CREATE POLICY "Service Role Full Access Jobs"
+    ON public.jobs FOR ALL
+    TO service_role
+    USING (true) WITH CHECK (true);
 
+-- public.master_data: read-only untuk publik, write khusus service_role
 DROP POLICY IF EXISTS "Public Read Master Data" ON public.master_data;
-CREATE POLICY "Public Read Master Data" ON public.master_data FOR SELECT USING (true);
 DROP POLICY IF EXISTS "Full Access Master Data" ON public.master_data;
-CREATE POLICY "Full Access Master Data" ON public.master_data FOR ALL USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "Service Role Full Access Master Data" ON public.master_data;
+CREATE POLICY "Public Read Master Data"
+    ON public.master_data FOR SELECT
+    TO anon, authenticated
+    USING (true);
+CREATE POLICY "Service Role Full Access Master Data"
+    ON public.master_data FOR ALL
+    TO service_role
+    USING (true) WITH CHECK (true);
 
+-- public.settings: khusus service_role (tidak bisa dibaca/diubah langsung oleh anon)
 DROP POLICY IF EXISTS "Public Read Settings" ON public.settings;
-CREATE POLICY "Public Read Settings" ON public.settings FOR SELECT USING (true);
 DROP POLICY IF EXISTS "Full Access Settings" ON public.settings;
-CREATE POLICY "Full Access Settings" ON public.settings FOR ALL USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "Service Role Full Access Settings" ON public.settings;
+CREATE POLICY "Service Role Full Access Settings"
+    ON public.settings FOR ALL
+    TO service_role
+    USING (true) WITH CHECK (true);
 
+-- public.flyer_themes: read-only untuk publik, write khusus service_role
 DROP POLICY IF EXISTS "Public Read Flyer Themes" ON public.flyer_themes;
-CREATE POLICY "Public Read Flyer Themes" ON public.flyer_themes FOR SELECT USING (true);
 DROP POLICY IF EXISTS "Full Access Flyer Themes" ON public.flyer_themes;
-CREATE POLICY "Full Access Flyer Themes" ON public.flyer_themes FOR ALL USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "Service Role Full Access Flyer Themes" ON public.flyer_themes;
+CREATE POLICY "Public Read Flyer Themes"
+    ON public.flyer_themes FOR SELECT
+    TO anon, authenticated
+    USING (true);
+CREATE POLICY "Service Role Full Access Flyer Themes"
+    ON public.flyer_themes FOR ALL
+    TO service_role
+    USING (true) WITH CHECK (true);
 
 -- ==============================================================
--- 9. SUPABASE STORAGE BUCKETS (uploads, posters, flyers) + POLICIES
+-- 9. SUPABASE STORAGE BUCKETS (uploads, posters, flyers) + STRICT POLICIES
+--    - Publik HANYA boleh SELECT (lihat gambar)
+--    - Upload / Hapus file HANYA boleh via service_role (Cloudflare Worker)
 -- ==============================================================
 DO $$
 BEGIN
@@ -403,11 +441,14 @@ BEGIN
         DROP POLICY IF EXISTS "Public Read Uploads Bucket" ON storage.objects;
         CREATE POLICY "Public Read Uploads Bucket"
             ON storage.objects FOR SELECT
+            TO anon, authenticated
             USING (bucket_id IN ('uploads', 'posters', 'flyers'));
 
         DROP POLICY IF EXISTS "Public Write Uploads Bucket" ON storage.objects;
-        CREATE POLICY "Public Write Uploads Bucket"
+        DROP POLICY IF EXISTS "Service Role Write Uploads Bucket" ON storage.objects;
+        CREATE POLICY "Service Role Write Uploads Bucket"
             ON storage.objects FOR ALL
+            TO service_role
             USING (bucket_id IN ('uploads', 'posters', 'flyers'))
             WITH CHECK (bucket_id IN ('uploads', 'posters', 'flyers'));
     END IF;
