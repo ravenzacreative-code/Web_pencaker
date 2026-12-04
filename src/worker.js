@@ -357,6 +357,19 @@ function computeApiEtag(text) {
     return `"api-${len}-${(h1 >>> 0).toString(36)}${(h2 >>> 0).toString(36)}"`;
 }
 
+function etagMatches(ifNoneMatchHeader, etag) {
+    if (!ifNoneMatchHeader || !etag) return false;
+    const norm = (v) => String(v || '').trim().replace(/^W\//i, '').replace(/^"|"$/g, '');
+    const target = norm(etag);
+    if (!target) return false;
+    return String(ifNoneMatchHeader)
+        .split(',')
+        .some(part => {
+            const p = part.trim();
+            return p === '*' || norm(p) === target;
+        });
+}
+
 function constantTimeSecretEqual(a, b) {
     const sa = String(a || '');
     const sb = String(b || '');
@@ -423,7 +436,7 @@ async function withEdgeCache(c, ttlSeconds, fetcher, options = {}) {
                     });
                     c.executionCtx?.waitUntil(cache.put(cacheKey, refreshedCacheRes));
 
-                    if (ifNoneMatch && cachedEtag && ifNoneMatch === cachedEtag) {
+                    if (etagMatches(ifNoneMatch, cachedEtag)) {
                         return new Response(null, { status: 304, headers: buildClientHeaders(cachedEtag, 'REVALIDATED-304') });
                     }
                     return new Response(bodyClone, { status: 200, headers: buildClientHeaders(cachedEtag, 'REVALIDATED-HIT') });
@@ -431,7 +444,7 @@ async function withEdgeCache(c, ttlSeconds, fetcher, options = {}) {
             }
 
             if (stillFresh) {
-                if (ifNoneMatch && cachedEtag && ifNoneMatch === cachedEtag) {
+                if (etagMatches(ifNoneMatch, cachedEtag)) {
                     return new Response(null, { status: 304, headers: buildClientHeaders(cachedEtag, 'HIT-304') });
                 }
                 return new Response(hit.body, { status: hit.status, headers: buildClientHeaders(cachedEtag, 'HIT') });
@@ -462,7 +475,7 @@ async function withEdgeCache(c, ttlSeconds, fetcher, options = {}) {
             c.executionCtx?.waitUntil(cache.put(cacheKey, cacheRes));
         }
 
-        if (ifNoneMatch && ifNoneMatch === etag) {
+        if (etagMatches(ifNoneMatch, etag)) {
             return new Response(null, { status: 304, headers: buildClientHeaders(etag, 'MISS-304') });
         }
 
@@ -475,7 +488,7 @@ async function withEdgeCache(c, ttlSeconds, fetcher, options = {}) {
         if (stale && stale.payload) {
             const staleBody = JSON.stringify(stale.payload);
             const staleEtag = computeApiEtag(staleBody);
-            if (ifNoneMatch && ifNoneMatch === staleEtag) {
+            if (etagMatches(ifNoneMatch, staleEtag)) {
                 return new Response(null, { status: 304, headers: buildClientHeaders(staleEtag, 'STALE-304') });
             }
             return new Response(staleBody, {
