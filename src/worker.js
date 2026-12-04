@@ -12,7 +12,8 @@ import {
     uploadFileToR2,
     getUploadResponseFromR2,
     deleteUploadFromR2,
-    sanitizeR2Key
+    sanitizeR2Key,
+    persistJobImagesToStaticStorage
 } from './lib/r2.js';
 import {
     getSupabaseConfig,
@@ -124,6 +125,23 @@ app.use('*', async (c, next) => {
                 return c.json({ error: 'Too Many Requests' }, 429, { 'Retry-After': String(rl.retryAfterSec) });
             }
             return c.json({ error: 'Unauthorized: Bearer token required.' }, 401);
+        }
+    }
+
+    // 5. General /api/* Rate Limit: 100 req/minute per IP (exempts CORS preflight & authenticated Admin Bearer requests)
+    if (isApiRoute && method !== 'OPTIONS') {
+        const authHeader = (c.req.header('authorization') || '').trim();
+        const isAuthAdmin = authHeader.startsWith('Bearer ') && authHeader.length >= 24;
+        if (!isAuthAdmin) {
+            const clientIp = SecureEnvVault.getClientIp(c);
+            const apiRl = SecureEnvVault.checkRateLimit(`api_rl:${clientIp}`, 100, 60 * 1000);
+            if (!apiRl.allowed) {
+                return c.json(
+                    { success: false, error: 'Terlalu banyak permintaan. Coba lagi sebentar.' },
+                    429,
+                    { 'Retry-After': String(apiRl.retryAfterSec) }
+                );
+            }
         }
     }
 
@@ -980,10 +998,10 @@ app.get('/api/jobs', async (c) => {
 
 app.get('/api/jobs/version', async (c) => {
     try {
-        const version = await getJobsVersion(c.env);
-        return c.json({ success: true, version }, 200, {
-            'Cache-Control': 'no-store, max-age=0'
-        });
+        return await withEdgeCache(c, 3600, async () => {
+            const version = await getJobsVersion(c.env);
+            return { success: true, version };
+        }, { softTtl: 600, checkStamp: true });
     } catch (err) {
         return c.json({ success: false, error: err.message }, 500);
     }
@@ -1130,7 +1148,17 @@ app.get('/api/jobs/:id/image/:slot', async (c) => {
         }
 
         if (val.startsWith('/') || val.startsWith('http://') || val.startsWith('https://')) {
-            return c.redirect(val, 302);
+            const redirectRes = new Response(null, {
+                status: 301,
+                headers: {
+                    'Location': val,
+                    'Cache-Control': 'public, max-age=2592000, s-maxage=2592000, immutable'
+                }
+            });
+            if (cache && !bypass) {
+                c.executionCtx?.waitUntil(cache.put(cacheKey, redirectRes.clone()));
+            }
+            return redirectRes;
         }
 
         return c.json({ error: 'Gambar tidak ditemukan' }, 404);
@@ -1157,6 +1185,9 @@ app.post('/api/jobs', requireAdminAuth, async (c) => {
         if (!payload.title || !payload.company_name) {
             return c.json({ error: 'Judul dan Nama Perusahaan wajib diisi!' }, 400);
         }
+
+        // Upload any base64 images ONCE to static public Storage (never process per-request!)
+        await persistJobImagesToStaticStorage(c.env, payload, Date.now());
 
         const created = await addJob(c.env, payload);
         purgeEdgeCaches(c);
@@ -1258,6 +1289,9 @@ app.put('/api/jobs/:id', requireAdminAuth, async (c) => {
                 payload.poster_image = existing.poster_image;
             }
         }
+
+        // Upload any new base64 images ONCE to static public Storage (never process per-request!)
+        await persistJobImagesToStaticStorage(c.env, payload, id);
 
         const updated = await updateJob(c.env, id, payload);
         purgeEdgeCaches(c, id);

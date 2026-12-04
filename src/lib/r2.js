@@ -308,3 +308,115 @@ export async function deleteUploadFromR2(env, keyOrUrl) {
 
     return true;
 }
+
+function quickDataUrlHash(str) {
+    let h = 2166136261;
+    const len = str.length;
+    const step = Math.max(1, Math.floor(len / 256));
+    for (let i = 0; i < len; i += step) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+    }
+    return `${len.toString(36)}_${(h >>> 0).toString(36)}`;
+}
+
+/**
+ * Upload a base64 data:image/... URI ONCE to Supabase Storage public bucket `uploads`
+ * as an immutable static file so images NEVER need on-the-fly Worker CPU decoding.
+ * Falls back to original dataUrl if Storage is unreachable.
+ */
+export async function uploadDataUrlToPublicStorage(env, dataUrl, prefix = 'job') {
+    if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) {
+        return dataUrl;
+    }
+
+    const match = dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/s);
+    if (!match) return dataUrl;
+
+    const contentType = match[1].toLowerCase();
+    const extMap = {
+        'image/webp': 'webp',
+        'image/png': 'png',
+        'image/jpeg': 'jpg',
+        'image/jpg': 'jpg',
+        'image/gif': 'gif',
+        'image/avif': 'avif'
+    };
+    const ext = extMap[contentType] || 'webp';
+
+    const { url: sbUrl, key: sbKey } = getSupabaseCreds(env);
+    if (!sbUrl || !sbKey) return dataUrl;
+
+    try {
+        const bytes = base64ToUint8Array(match[2].replace(/\s+/g, ''));
+        if (!bytes || bytes.byteLength === 0 || bytes.byteLength > MAX_FILE_SIZE_BYTES) {
+            return dataUrl;
+        }
+
+        const safePrefix = String(prefix || 'job').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32) || 'job';
+        const objectPath = `jobs/${safePrefix}_${quickDataUrlHash(dataUrl)}.${ext}`;
+
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 10000);
+        try {
+            const upRes = await fetch(`${sbUrl}/storage/v1/object/uploads/${objectPath}`, {
+                method: 'POST',
+                signal: ctrl.signal,
+                headers: {
+                    'apikey': sbKey,
+                    'Authorization': `Bearer ${sbKey}`,
+                    'Content-Type': contentType,
+                    'Cache-Control': 'public, max-age=31536000, immutable',
+                    'x-upsert': 'true'
+                },
+                body: bytes
+            });
+            if (upRes.ok) {
+                return `${sbUrl}/storage/v1/object/public/uploads/${objectPath}`;
+            }
+        } finally {
+            clearTimeout(timer);
+        }
+    } catch {
+        // Non-fatal fallback: keep original dataUrl so admin save never fails
+    }
+
+    return dataUrl;
+}
+
+/**
+ * Convert all base64 data:image/* fields in a job payload into static immutable Storage URLs once at save time.
+ * Deduplicates identical data URLs (e.g. when cover_image === flyer_images[0]).
+ */
+export async function persistJobImagesToStaticStorage(env, payload, jobIdHint = 'new') {
+    if (!payload || typeof payload !== 'object') return payload;
+    const dedupe = new Map();
+    const prefixBase = `j${String(jobIdHint || 'new').replace(/[^a-zA-Z0-9]/g, '')}`;
+
+    const resolveOne = async (val, slotLabel) => {
+        if (typeof val !== 'string' || !val.startsWith('data:image/')) return val;
+        if (dedupe.has(val)) return dedupe.get(val);
+        const promise = uploadDataUrlToPublicStorage(env, val, `${prefixBase}_${slotLabel}`);
+        dedupe.set(val, promise);
+        return promise;
+    };
+
+    const tasks = [];
+    if (typeof payload.cover_image === 'string' && payload.cover_image.startsWith('data:image/')) {
+        tasks.push(resolveOne(payload.cover_image, 'cover').then(u => { payload.cover_image = u; }));
+    }
+    if (typeof payload.poster_image === 'string' && payload.poster_image.startsWith('data:image/')) {
+        tasks.push(resolveOne(payload.poster_image, 'poster').then(u => { payload.poster_image = u; }));
+    }
+    if (Array.isArray(payload.flyer_images) && payload.flyer_images.some(f => typeof f === 'string' && f.startsWith('data:image/'))) {
+        tasks.push(
+            Promise.all(payload.flyer_images.map((f, idx) => resolveOne(f, `flyer${idx}`)))
+                .then(urls => { payload.flyer_images = urls; })
+        );
+    }
+
+    if (tasks.length > 0) {
+        await Promise.all(tasks);
+    }
+    return payload;
+}

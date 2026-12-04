@@ -264,25 +264,26 @@ export async function getJobs(env, { status = 'all', category = 'all', location 
     if (category && category !== 'all') params.push(`category=eq.${encodeURIComponent(category)}`);
     if (location && location !== 'all') params.push(`location=ilike.*${encodeURIComponent(location)}*`);
 
-    // Fetch lightweight metadata (~95 KB) + lightweight image/flyer pointers in parallel
-    // Probe flyer_images slots adaptively (stop early once a slot is empty -> saves 4-5 Supabase queries per miss!)
-    const [rows, posterDataRows, posterUrlRows, coverDataRows, coverUrlRows, flyerSlot0Rows] = await Promise.all([
+    // Fetch lightweight metadata + static image URLs directly (zero Worker image proxy for static Storage URLs!)
+    // Legacy base64 data: rows (if any remain) still fall back seamlessly to /api/jobs/:id/image/:slot
+    const [rows, posterDataRows, posterUrlRows, coverDataRows, coverUrlRows, staticFlyerRows, legacyFlyer0Rows] = await Promise.all([
         supabaseFetch(env, `jobs?${params.join('&')}&select=${LIGHT_JOB_COLS}`),
         supabaseFetch(env, 'jobs?select=id&poster_image=like.data:*').catch(() => []),
         supabaseFetch(env, 'jobs?select=id,poster_image&poster_image=not.like.data:*&poster_image=not.is.null&poster_image=neq.').catch(() => []),
         supabaseFetch(env, 'jobs?select=id&cover_image=like.data:*').catch(() => []),
         supabaseFetch(env, 'jobs?select=id,cover_image&cover_image=not.like.data:*&cover_image=not.is.null&cover_image=neq.').catch(() => []),
-        supabaseFetch(env, `jobs?${statusFilter}&select=id&flyer_images->>0=not.is.null`).catch(() => [])
+        supabaseFetch(env, `jobs?${statusFilter}&select=id,flyer_images&flyer_images->>0=not.is.null&flyer_images->>0=not.like.data:*`).catch(() => []),
+        supabaseFetch(env, `jobs?${statusFilter}&select=id&flyer_images->>0=like.data:*`).catch(() => [])
     ]);
 
-    const flyerSlotRows = [Array.isArray(flyerSlot0Rows) ? flyerSlot0Rows : []];
+    const legacyFlyerSlotRows = [Array.isArray(legacyFlyer0Rows) ? legacyFlyer0Rows : []];
     const MAX_FAST_FLYER_SLOTS = 6;
-    if (flyerSlotRows[0].length > 0) {
+    if (legacyFlyerSlotRows[0].length > 0) {
         for (let idx = 1; idx < MAX_FAST_FLYER_SLOTS; idx++) {
-            const nextSlot = await supabaseFetch(env, `jobs?${statusFilter}&select=id&flyer_images->>${idx}=not.is.null`).catch(() => []);
+            const nextSlot = await supabaseFetch(env, `jobs?${statusFilter}&select=id&flyer_images->>${idx}=like.data:*`).catch(() => []);
             const arr = Array.isArray(nextSlot) ? nextSlot : [];
             if (arr.length === 0) break;
-            flyerSlotRows.push(arr);
+            legacyFlyerSlotRows.push(arr);
         }
     }
 
@@ -290,7 +291,8 @@ export async function getJobs(env, { status = 'all', category = 'all', location 
     const posterUrlMap = new Map((Array.isArray(posterUrlRows) ? posterUrlRows : []).map(r => [r.id, r.poster_image]));
     const coverDataSet = new Set((Array.isArray(coverDataRows) ? coverDataRows : []).map(r => r.id));
     const coverUrlMap = new Map((Array.isArray(coverUrlRows) ? coverUrlRows : []).map(r => [r.id, r.cover_image]));
-    const flyerSlotSets = flyerSlotRows.map(list => new Set((Array.isArray(list) ? list : []).map(r => r.id)));
+    const staticFlyerMap = new Map((Array.isArray(staticFlyerRows) ? staticFlyerRows : []).map(r => [r.id, r.flyer_images]));
+    const flyerSlotSets = legacyFlyerSlotRows.map(list => new Set((Array.isArray(list) ? list : []).map(r => r.id)));
 
     let jobs = (Array.isArray(rows) ? rows : []).map((row) => {
         const ver = encodeURIComponent(row.updated_at || row.id);
@@ -306,14 +308,28 @@ export async function getJobs(env, { status = 'all', category = 'all', location 
             row.cover_image = `/api/jobs/${row.id}/image/cover?v=${ver}`;
         }
 
-        const flyerIndices = [];
-        for (let i = 0; i < flyerSlotSets.length; i++) {
-            if (flyerSlotSets[i].has(row.id)) {
-                flyerIndices.push(i);
+        if (staticFlyerMap.has(row.id)) {
+            let staticList = staticFlyerMap.get(row.id);
+            if (typeof staticList === 'string') {
+                try { staticList = JSON.parse(staticList); } catch { staticList = []; }
             }
-        }
-        if (flyerIndices.length > 0) {
-            row.flyer_images = flyerIndices.map(i => `/api/jobs/${row.id}/image/flyer_${i}?v=${ver}`);
+            if (Array.isArray(staticList) && staticList.length > 0) {
+                row.flyer_images = staticList.map((item, idx) =>
+                    (typeof item === 'string' && item.startsWith('data:'))
+                        ? `/api/jobs/${row.id}/image/flyer_${idx}?v=${ver}`
+                        : item
+                ).filter(Boolean);
+            }
+        } else {
+            const flyerIndices = [];
+            for (let i = 0; i < flyerSlotSets.length; i++) {
+                if (flyerSlotSets[i].has(row.id)) {
+                    flyerIndices.push(i);
+                }
+            }
+            if (flyerIndices.length > 0) {
+                row.flyer_images = flyerIndices.map(i => `/api/jobs/${row.id}/image/flyer_${i}?v=${ver}`);
+            }
         }
 
         return enrichJobPlatform(row);
