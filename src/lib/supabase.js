@@ -381,8 +381,7 @@ export async function getJobsVersion(env) {
  * Excludes high-churn system_analytics click rows so visitor clicks never bust the job cache.
  */
 export async function getSupabaseChangeStamp(env) {
-    const { url, apiKeys } = getSupabaseConfig(env);
-    const apiKey = apiKeys[0];
+    const { url, key: apiKey } = getSupabaseConfig(env);
     if (!url || !apiKey) return '';
     try {
         const res = await fetch(
