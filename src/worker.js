@@ -18,6 +18,7 @@ import {
 import {
     getSupabaseConfig,
     getJobs,
+    getBootstrapBundle,
     getJobsVersion,
     getSupabaseChangeStamp,
     getJobImageValue,
@@ -148,11 +149,15 @@ app.use('*', async (c, next) => {
     await next();
 });
 
-// Global safe error boundary so unhandled exceptions never crash raw 500s
+// Global safe error boundary so unhandled/upstream timeout exceptions return clean 503/500 instead of 100s 504
 app.onError((err, c) => {
     const msg = SecureEnvVault.sanitizeErrorMessage(err);
     const status = (err && Number(err.status) >= 400 && Number(err.status) < 600) ? Number(err.status) : 500;
-    return c.json({ success: false, error: msg }, status);
+    const headers = status === 503 ? { 'Retry-After': '5', 'Cache-Control': 'no-store' } : { 'Cache-Control': 'no-store' };
+    return c.json({
+        success: false,
+        error: status === 503 ? 'Server database sedang sibuk, silakan muat ulang beberapa detik lagi.' : msg
+    }, status, headers);
 });
 
 // Security headers & URL normalization via SecureEnvVault
@@ -664,38 +669,19 @@ app.get('/api/health', (c) => {
 });
 
 /**
- * Consolidated single-request portal bootstrap:
- * Replaces 4 separate initial Worker requests (/api/jobs, /api/master-data, /api/company-images, /api/config)
- * with 1 Edge-Cached ETag/304 response that only refetches Supabase when data actually changes.
+ * Consolidated single-request portal bootstrap (3 indexed Supabase queries total, down from 11!):
+ * Edge-Cached 24h + Singleflight coalescing + ETag/304 + instant purge on Admin edit / Supabase Webhook.
  */
 app.get('/api/bootstrap', async (c) => {
     try {
-        return await withEdgeCache(c, 86400, async () => {
-            const [jobs, masterData, companyImages, settings] = await Promise.all([
-                getJobs(c.env, { status: 'all' }),
-                getMasterData(c.env),
-                getCompanyImages(c.env),
-                getSettings(c.env)
-            ]);
-            const { url, publicKey } = getSupabaseConfig(c.env);
-            return {
-                success: true,
-                jobs,
-                masterData,
-                companyImages,
-                config: {
-                    supabaseUrl: url,
-                    supabaseKey: publicKey,
-                    whatsappNumber: settings.whatsapp_number || '6281234567890',
-                    cv_whatsapp: settings.cv_whatsapp || settings.whatsapp_number || '',
-                    cv_order_message: settings.cv_order_message || '',
-                    instagram_url: settings.instagram_url || '',
-                    tiktok_url: settings.tiktok_url || ''
-                }
-            };
-        }, { softTtl: 1800, checkStamp: true });
+        return await withEdgeCache(c, 86400, () => getBootstrapBundle(c.env), { softTtl: 1800, checkStamp: true });
     } catch (err) {
-        return c.json({ success: false, error: err.message }, 500);
+        const status = err?.status === 503 ? 503 : 500;
+        return c.json(
+            { success: false, error: status === 503 ? 'Database sedang sibuk, coba lagi sebentar.' : err.message },
+            status,
+            status === 503 ? { 'Retry-After': '5' } : {}
+        );
     }
 });
 
@@ -992,7 +978,8 @@ app.get('/api/jobs', async (c) => {
             return { success: true, data: jobs };
         }, { softTtl: isDefaultFeed ? 1800 : 180, checkStamp: isDefaultFeed });
     } catch (err) {
-        return c.json({ success: false, error: err.message }, 500);
+        const status = err?.status === 503 ? 503 : 500;
+        return c.json({ success: false, error: status === 503 ? 'Database sedang sibuk, coba lagi sebentar.' : err.message }, status, status === 503 ? { 'Retry-After': '5' } : {});
     }
 });
 
@@ -1082,11 +1069,23 @@ app.get('/api/jobs/:id/image/:slot', async (c) => {
         }
 
         const val = await imgFlight;
-        if (!val) return c.json({ error: 'Gambar tidak ditemukan' }, 404);
+        if (!val) {
+            const notFoundRes = new Response(JSON.stringify({ error: 'Gambar tidak ditemukan' }), {
+                status: 404,
+                headers: {
+                    'Content-Type': 'application/json; charset=UTF-8',
+                    'Cache-Control': 'public, max-age=300, s-maxage=600'
+                }
+            });
+            if (cache && !bypass) {
+                c.executionCtx?.waitUntil(cache.put(cacheKey, notFoundRes.clone()));
+            }
+            return notFoundRes;
+        }
 
         const cacheControl = versionParam
             ? 'public, max-age=31536000, s-maxage=31536000, immutable'
-            : 'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800';
+            : 'public, max-age=2592000, s-maxage=2592000, immutable';
 
         if (val.startsWith('data:')) {
             const decoded = decodeBase64DataUrl(val);
@@ -1152,7 +1151,7 @@ app.get('/api/jobs/:id/image/:slot', async (c) => {
                 status: 301,
                 headers: {
                     'Location': val,
-                    'Cache-Control': 'public, max-age=2592000, s-maxage=2592000, immutable'
+                    'Cache-Control': cacheControl
                 }
             });
             if (cache && !bypass) {
@@ -1163,7 +1162,12 @@ app.get('/api/jobs/:id/image/:slot', async (c) => {
 
         return c.json({ error: 'Gambar tidak ditemukan' }, 404);
     } catch (err) {
-        return c.json({ error: err.message }, 500);
+        const status = err?.status === 503 ? 503 : 500;
+        return c.json(
+            { error: status === 503 ? 'Layanan gambar sedang sibuk, coba lagi sebentar.' : err.message },
+            status,
+            status === 503 ? { 'Retry-After': '5' } : {}
+        );
     }
 });
 
@@ -1361,7 +1365,8 @@ app.get('/api/master-data', async (c) => {
             return { success: true, data };
         }, { softTtl: 1800, checkStamp: true });
     } catch (err) {
-        return c.json({ error: err.message }, 500);
+        const status = err?.status === 503 ? 503 : 500;
+        return c.json({ error: status === 503 ? 'Database sedang sibuk, coba lagi sebentar.' : err.message }, status, status === 503 ? { 'Retry-After': '5' } : {});
     }
 });
 

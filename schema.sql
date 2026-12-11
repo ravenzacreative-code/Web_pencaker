@@ -81,6 +81,12 @@ ALTER TABLE public.jobs ADD COLUMN IF NOT EXISTS views_count INT DEFAULT 0;
 ALTER TABLE public.jobs ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
 ALTER TABLE public.jobs ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
 
+-- Index performa untuk filter/sort cepat di Portal User & Admin (hindari Sequential Scan)
+CREATE INDEX IF NOT EXISTS idx_jobs_status_id_desc ON public.jobs (status, id DESC);
+CREATE INDEX IF NOT EXISTS idx_jobs_updated_at_id_desc ON public.jobs (updated_at DESC NULLS LAST, id DESC);
+CREATE INDEX IF NOT EXISTS idx_jobs_category_status ON public.jobs (category, status);
+CREATE INDEX IF NOT EXISTS idx_jobs_scheduled_due ON public.jobs (scheduled_at) WHERE status = 'scheduled';
+
 -- ==============================================================
 -- 2. TRIGGER OTOMATIS updated_at & HELPER AUTO-PUBLISH SCHEDULED
 -- ==============================================================

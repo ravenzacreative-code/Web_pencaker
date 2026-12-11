@@ -82,7 +82,7 @@ export async function supabaseFetch(env, path, options = {}) {
     const serviceKey = vault.getSupabaseServiceKey();
     const method = String(options.method || 'GET').toUpperCase();
     const isReadOnly = method === 'GET' || method === 'HEAD';
-    const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : (isReadOnly ? 7500 : 12000);
+    const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : (isReadOnly ? 7000 : 10000);
     const maxAttempts = isReadOnly ? 2 : 1;
     let lastError = null;
 
@@ -113,6 +113,9 @@ export async function supabaseFetch(env, path, options = {}) {
 
                 const errText = await res.text();
                 lastError = new Error(SecureEnvVault.sanitizeErrorMessage(`Supabase error (${res.status}): ${errText}`));
+                if (res.status >= 500 || res.status === 429) {
+                    lastError.status = 503;
+                }
 
                 const isKeyError = res.status === 401 || (res.status === 403 && errText.includes('Invalid API key'));
                 if (isKeyError) {
@@ -121,18 +124,23 @@ export async function supabaseFetch(env, path, options = {}) {
 
                 const isTransientUpstream = res.status === 502 || res.status === 503 || res.status === 504 || res.status === 429;
                 if (isTransientUpstream && attempt < maxAttempts) {
-                    await new Promise(r => setTimeout(r, 250));
+                    await new Promise(r => setTimeout(r, 200));
                     continue;
                 }
                 throw lastError;
             } catch (err) {
                 const isAbort = err && (err.name === 'AbortError' || String(err.message || '').includes('aborted'));
                 if (isAbort) {
-                    lastError = new Error(`Supabase upstream timeout (${timeoutMs}ms)`);
-                } else {
-                    lastError = err;
+                    const timeoutErr = new Error(`Database upstream timeout (${timeoutMs}ms)`);
+                    timeoutErr.status = 503;
+                    // Fail fast on timeout — never stack two full timeouts into a 504!
+                    throw timeoutErr;
                 }
-                if (attempt < maxAttempts && (isAbort || !String(lastError?.message || '').includes('Supabase error (4'))) {
+                lastError = err;
+                if (!lastError.status && !String(lastError?.message || '').includes('Supabase error (4')) {
+                    lastError.status = 503;
+                }
+                if (attempt < maxAttempts && !String(lastError?.message || '').includes('Supabase error (4')) {
                     await new Promise(r => setTimeout(r, 200));
                     continue;
                 }
@@ -145,7 +153,7 @@ export async function supabaseFetch(env, path, options = {}) {
         }
     }
 
-    throw lastError || new Error('Supabase authentication failed across all candidate keys.');
+    throw lastError || Object.assign(new Error('Supabase authentication failed across all candidate keys.'), { status: 503 });
 }
 
 export function enrichJobPlatform(job) {
@@ -255,6 +263,32 @@ export const LIGHT_JOB_COLS = [
     'scheduled_at', 'apply_info'
 ].join(',');
 
+const FAST_JOB_COLS = `${LIGHT_JOB_COLS},poster_image,cover_image,flyer_images`;
+
+function normalizeJobImagePointers(row) {
+    const ver = encodeURIComponent(row.updated_at || row.id);
+    if (typeof row.poster_image === 'string' && row.poster_image.startsWith('data:')) {
+        row.poster_image = `/api/jobs/${row.id}/image/poster?v=${ver}`;
+    }
+    if (typeof row.cover_image === 'string' && row.cover_image.startsWith('data:')) {
+        row.cover_image = `/api/jobs/${row.id}/image/cover?v=${ver}`;
+    }
+    let flyers = row.flyer_images;
+    if (typeof flyers === 'string') {
+        try { flyers = JSON.parse(flyers); } catch { flyers = []; }
+    }
+    if (Array.isArray(flyers) && flyers.length > 0) {
+        row.flyer_images = flyers.map((item, idx) =>
+            (typeof item === 'string' && item.startsWith('data:'))
+                ? `/api/jobs/${row.id}/image/flyer_${idx}?v=${ver}`
+                : item
+        ).filter(Boolean);
+    } else {
+        row.flyer_images = [];
+    }
+    return enrichJobPlatform(row);
+}
+
 export async function getJobs(env, { status = 'all', category = 'all', location = 'all', education = 'all', search = '' } = {}) {
     const statusFilter = status && status !== 'all'
         ? `status=eq.${encodeURIComponent(status)}`
@@ -264,76 +298,10 @@ export async function getJobs(env, { status = 'all', category = 'all', location 
     if (category && category !== 'all') params.push(`category=eq.${encodeURIComponent(category)}`);
     if (location && location !== 'all') params.push(`location=ilike.*${encodeURIComponent(location)}*`);
 
-    // Fetch lightweight metadata + static image URLs directly (zero Worker image proxy for static Storage URLs!)
-    // Legacy base64 data: rows (if any remain) still fall back seamlessly to /api/jobs/:id/image/:slot
-    const [rows, posterDataRows, posterUrlRows, coverDataRows, coverUrlRows, staticFlyerRows, legacyFlyer0Rows] = await Promise.all([
-        supabaseFetch(env, `jobs?${params.join('&')}&select=${LIGHT_JOB_COLS}`),
-        supabaseFetch(env, 'jobs?select=id&poster_image=like.data:*').catch(() => []),
-        supabaseFetch(env, 'jobs?select=id,poster_image&poster_image=not.like.data:*&poster_image=not.is.null&poster_image=neq.').catch(() => []),
-        supabaseFetch(env, 'jobs?select=id&cover_image=like.data:*').catch(() => []),
-        supabaseFetch(env, 'jobs?select=id,cover_image&cover_image=not.like.data:*&cover_image=not.is.null&cover_image=neq.').catch(() => []),
-        supabaseFetch(env, `jobs?${statusFilter}&select=id,flyer_images&flyer_images->>0=not.is.null&flyer_images->>0=not.like.data:*`).catch(() => []),
-        supabaseFetch(env, `jobs?${statusFilter}&select=id&flyer_images->>0=like.data:*`).catch(() => [])
-    ]);
-
-    const legacyFlyerSlotRows = [Array.isArray(legacyFlyer0Rows) ? legacyFlyer0Rows : []];
-    const MAX_FAST_FLYER_SLOTS = 6;
-    if (legacyFlyerSlotRows[0].length > 0) {
-        for (let idx = 1; idx < MAX_FAST_FLYER_SLOTS; idx++) {
-            const nextSlot = await supabaseFetch(env, `jobs?${statusFilter}&select=id&flyer_images->>${idx}=like.data:*`).catch(() => []);
-            const arr = Array.isArray(nextSlot) ? nextSlot : [];
-            if (arr.length === 0) break;
-            legacyFlyerSlotRows.push(arr);
-        }
-    }
-
-    const posterDataSet = new Set((Array.isArray(posterDataRows) ? posterDataRows : []).map(r => r.id));
-    const posterUrlMap = new Map((Array.isArray(posterUrlRows) ? posterUrlRows : []).map(r => [r.id, r.poster_image]));
-    const coverDataSet = new Set((Array.isArray(coverDataRows) ? coverDataRows : []).map(r => r.id));
-    const coverUrlMap = new Map((Array.isArray(coverUrlRows) ? coverUrlRows : []).map(r => [r.id, r.cover_image]));
-    const staticFlyerMap = new Map((Array.isArray(staticFlyerRows) ? staticFlyerRows : []).map(r => [r.id, r.flyer_images]));
-    const flyerSlotSets = legacyFlyerSlotRows.map(list => new Set((Array.isArray(list) ? list : []).map(r => r.id)));
-
-    let jobs = (Array.isArray(rows) ? rows : []).map((row) => {
-        const ver = encodeURIComponent(row.updated_at || row.id);
-        if (posterUrlMap.has(row.id)) {
-            row.poster_image = posterUrlMap.get(row.id);
-        } else if (posterDataSet.has(row.id)) {
-            row.poster_image = `/api/jobs/${row.id}/image/poster?v=${ver}`;
-        }
-
-        if (coverUrlMap.has(row.id)) {
-            row.cover_image = coverUrlMap.get(row.id);
-        } else if (coverDataSet.has(row.id)) {
-            row.cover_image = `/api/jobs/${row.id}/image/cover?v=${ver}`;
-        }
-
-        if (staticFlyerMap.has(row.id)) {
-            let staticList = staticFlyerMap.get(row.id);
-            if (typeof staticList === 'string') {
-                try { staticList = JSON.parse(staticList); } catch { staticList = []; }
-            }
-            if (Array.isArray(staticList) && staticList.length > 0) {
-                row.flyer_images = staticList.map((item, idx) =>
-                    (typeof item === 'string' && item.startsWith('data:'))
-                        ? `/api/jobs/${row.id}/image/flyer_${idx}?v=${ver}`
-                        : item
-                ).filter(Boolean);
-            }
-        } else {
-            const flyerIndices = [];
-            for (let i = 0; i < flyerSlotSets.length; i++) {
-                if (flyerSlotSets[i].has(row.id)) {
-                    flyerIndices.push(i);
-                }
-            }
-            if (flyerIndices.length > 0) {
-                row.flyer_images = flyerIndices.map(i => `/api/jobs/${row.id}/image/flyer_${i}?v=${ver}`);
-            }
-        }
-
-        return enrichJobPlatform(row);
-    });
+    // 1 SINGLE fast indexed query (replaces 7 full-table LIKE 'data:*' scans -> 86% fewer DB connections!)
+    // Any legacy/fallback data: URI is still safely converted to /api/jobs/:id/image/:slot?v=...
+    const rows = await supabaseFetch(env, `jobs?${params.join('&')}&select=${FAST_JOB_COLS}`);
+    let jobs = (Array.isArray(rows) ? rows : []).map(normalizeJobImagePointers);
 
     if (education && education !== 'all') {
         const eduQ = education.trim().toLowerCase();
@@ -569,7 +537,7 @@ export async function getStats(env) {
 
 export async function getSettings(env) {
     try {
-        const rows = await supabaseFetch(env, 'jobs?status=eq.system_settings&limit=1&select=*');
+        const rows = await supabaseFetch(env, 'jobs?status=eq.system_settings&limit=1&select=id,description');
         if (Array.isArray(rows) && rows.length > 0) {
             return JSON.parse(rows[0].description || '{}');
         }
@@ -577,6 +545,72 @@ export async function getSettings(env) {
     return {
         whatsapp_number: '6281234567890',
         whatsapp_message: 'Halo Admin Portal Kerja, saya ingin menggunakan layanan Pembuatan CV Profesional & Lamaran Kerja.'
+    };
+}
+
+/**
+ * Consolidated 3-query bootstrap bundle (replaces 11 simultaneous Supabase queries!):
+ * 1. jobs (public rows + static image URLs)
+ * 2. system rows (system_settings + system_company_images in 1 query)
+ * 3. master_data (small lookup table)
+ */
+export async function getBootstrapBundle(env) {
+    const [jobRows, systemRows, masterRows] = await Promise.all([
+        supabaseFetch(env, `jobs?${SYSTEM_STATUS_NOT_IN}&select=${FAST_JOB_COLS}&order=id.desc`),
+        supabaseFetch(env, 'jobs?status=in.(system_settings,system_company_images)&select=status,description').catch(() => []),
+        supabaseFetch(env, 'master_data?order=id.asc&select=type,name').catch(() => [])
+    ]);
+
+    const jobs = (Array.isArray(jobRows) ? jobRows : []).map(normalizeJobImagePointers);
+
+    let settings = {
+        whatsapp_number: '6281234567890',
+        whatsapp_message: 'Halo Admin Portal Kerja, saya ingin menggunakan layanan Pembuatan CV Profesional & Lamaran Kerja.'
+    };
+    let companyImages = { ...SEEDED_COMPANY_IMAGES };
+    if (Array.isArray(systemRows)) {
+        for (const r of systemRows) {
+            if (!r?.description) continue;
+            try {
+                const parsed = JSON.parse(r.description);
+                if (r.status === 'system_settings' && parsed && typeof parsed === 'object') {
+                    settings = parsed;
+                } else if (r.status === 'system_company_images' && parsed && typeof parsed === 'object') {
+                    companyImages = { ...SEEDED_COMPANY_IMAGES, ...parsed };
+                }
+            } catch { /* ignore */ }
+        }
+    }
+
+    const masterData = { category: [], location: [], education: [], job_type: [], experience: [] };
+    if (Array.isArray(masterRows) && masterRows.length > 0) {
+        masterRows.forEach(item => {
+            if (masterData[item.type] && !masterData[item.type].includes(item.name)) {
+                masterData[item.type].push(item.name);
+            }
+        });
+    }
+    for (const key of Object.keys(DEFAULT_MASTER_DATA)) {
+        if (!Array.isArray(masterData[key]) || masterData[key].length === 0) {
+            masterData[key] = [...DEFAULT_MASTER_DATA[key]];
+        }
+    }
+
+    const { url, publicKey } = getSupabaseConfig(env);
+    return {
+        success: true,
+        jobs,
+        masterData,
+        companyImages,
+        config: {
+            supabaseUrl: url,
+            supabaseKey: publicKey,
+            whatsappNumber: settings.whatsapp_number || '6281234567890',
+            cv_whatsapp: settings.cv_whatsapp || settings.whatsapp_number || '',
+            cv_order_message: settings.cv_order_message || '',
+            instagram_url: settings.instagram_url || '',
+            tiktok_url: settings.tiktok_url || ''
+        }
     };
 }
 
