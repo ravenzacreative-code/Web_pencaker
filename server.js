@@ -2062,6 +2062,11 @@ app.all(['/api/admin/generate-dork', '/api/generate-dork'], (req, res) => {
 });
 
 // Page routes
+app.get('/share/:id', (req, res) => {
+  const cleanId = String(req.params.id || '').replace(/[^0-9]/g, '');
+  res.redirect(cleanId ? `/?job=${encodeURIComponent(cleanId)}` : '/');
+});
+
 app.get('/admin', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'admin.html'));
 });

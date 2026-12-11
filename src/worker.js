@@ -640,6 +640,7 @@ function purgeEdgeCachesForOrigin(origin, jobId = null, customPaths = null) {
     if (jobId !== null && jobId !== undefined && String(jobId).trim()) {
         const cleanId = encodeURIComponent(String(jobId).trim());
         paths.push(
+            `/share/${cleanId}`,
             `/api/jobs/${cleanId}/image/cover`,
             `/api/jobs/${cleanId}/image/poster`,
             `/api/jobs/${cleanId}/image/flyer_0`,
@@ -1676,6 +1677,129 @@ function applyStaticAssetCacheHeaders(pathname, res) {
     headers.set('Cache-Control', cc);
     return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
 }
+
+function escapeHtmlAttr(str) {
+    return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+}
+
+/**
+ * Rich Open Graph Share Landing Page (/share/:id) for WhatsApp / Telegram / Social Previews.
+ * Renders dynamic og:title, og:description (Penempatan + Kualifikasi), and og:image (Actual Job Poster),
+ * then instantly redirects human visitors into /?job=:id while crawlers read the OG poster card!
+ */
+app.get('/share/:id', async (c) => {
+    const rawId = String(c.req.param('id') || '').replace(/[^0-9]/g, '');
+    const origin = new URL(c.req.url).origin;
+    if (!rawId) {
+        return c.redirect('/', 302);
+    }
+
+    const ua = (c.req.header('user-agent') || '').toLowerCase();
+    const isSocialBot = /(whatsapp|facebookexternalhit|facebot|telegrambot|twitterbot|linkedinbot|discordbot|slackbot|googlebot|bingbot|line)/i.test(ua);
+    const targetUrl = `${origin}/?job=${encodeURIComponent(rawId)}`;
+
+    const cache = typeof caches !== 'undefined' ? caches.default : null;
+    const cacheKey = new Request(`${origin}/share/${rawId}?bot=${isSocialBot ? 1 : 0}`, { method: 'GET' });
+    if (cache) {
+        const cached = await cache.match(cacheKey);
+        if (cached) return cached;
+    }
+
+    let job = null;
+    try {
+        job = await getJobById(c.env, rawId);
+    } catch { /* fallback below */ }
+
+    const title = job
+        ? `Lowongan ${job.title} - ${job.company_name || 'KitaKerja'}`
+        : 'Info Lowongan Kerja Resmi — KitaKerja';
+
+    let reqPreview = '';
+    if (job) {
+        let reqs = job.requirements;
+        if (typeof reqs === 'string') {
+            try { reqs = JSON.parse(reqs); } catch { reqs = reqs.split(/\r?\n/).filter(Boolean); }
+        }
+        if (Array.isArray(reqs) && reqs.length > 0) {
+            reqPreview = ` | Kualifikasi: ${reqs.slice(0, 3).join('; ')}`;
+        }
+    }
+
+    const description = job
+        ? `Penempatan: ${job.location || 'Indonesia'} | ${job.job_type || 'Full Time'}${job.experience_level ? ' | ' + job.experience_level : ''}${reqPreview}`.slice(0, 260)
+        : 'Temukan poster rekrutmen resmi dan informasi lowongan kerja terkini di KitaKerja.';
+
+    let posterUrl = `${origin}/uploads/kerjahub-logo-hd.png`;
+    if (job) {
+        let flyers = job.flyer_images;
+        if (typeof flyers === 'string') {
+            try { flyers = JSON.parse(flyers); } catch { flyers = []; }
+        }
+        const firstFlyer = Array.isArray(flyers) ? flyers.find(u => typeof u === 'string' && u.trim()) : '';
+        const candidate = firstFlyer || job.poster_image || job.cover_image || '';
+        if (candidate.startsWith('http://') || candidate.startsWith('https://')) {
+            posterUrl = candidate;
+        } else if (candidate.startsWith('/')) {
+            posterUrl = `${origin}${candidate}`;
+        } else if (candidate.startsWith('data:')) {
+            posterUrl = `${origin}/api/jobs/${rawId}/image/poster?v=${encodeURIComponent(job.updated_at || rawId)}`;
+        }
+    }
+
+    const posterType = posterUrl.toLowerCase().endsWith('.png')
+        ? 'image/png'
+        : (posterUrl.toLowerCase().endsWith('.webp') ? 'image/webp' : 'image/jpeg');
+
+    const html = `<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>${escapeHtmlAttr(title)}</title>
+  <meta name="description" content="${escapeHtmlAttr(description)}">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="KitaKerja · Portal Lowongan Kerja Resmi">
+  <meta property="og:url" content="${escapeHtmlAttr(`${origin}/share/${rawId}`)}">
+  <meta property="og:title" content="${escapeHtmlAttr(title)}">
+  <meta property="og:description" content="${escapeHtmlAttr(description)}">
+  <meta property="og:image" content="${escapeHtmlAttr(posterUrl)}">
+  <meta property="og:image:secure_url" content="${escapeHtmlAttr(posterUrl)}">
+  <meta property="og:image:type" content="${posterType}">
+  <meta property="og:image:width" content="1080">
+  <meta property="og:image:height" content="1350">
+  <meta property="og:image:alt" content="${escapeHtmlAttr(title)}">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="${escapeHtmlAttr(title)}">
+  <meta name="twitter:description" content="${escapeHtmlAttr(description)}">
+  <meta name="twitter:image" content="${escapeHtmlAttr(posterUrl)}">
+  ${isSocialBot ? '' : `<meta http-equiv="refresh" content="0;url=${escapeHtmlAttr(targetUrl)}">`}
+</head>
+<body style="font-family:system-ui,-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#0f172a;color:#f8fafc;text-align:center;padding:24px;">
+  <div>
+    <h2 style="margin:0 0 8px;">${escapeHtmlAttr(title)}</h2>
+    <p style="margin:0 0 16px;color:#cbd5e1;max-width:480px;">${escapeHtmlAttr(description)}</p>
+    <a href="${escapeHtmlAttr(targetUrl)}" style="display:inline-block;padding:12px 22px;background:#22c55e;color:#fff;font-weight:700;border-radius:10px;text-decoration:none;">Buka Lowongan &amp; Poster Lengkap</a>
+  </div>
+  ${isSocialBot ? '' : `<script>window.location.replace(${JSON.stringify(targetUrl)});</script>`}
+</body>
+</html>`;
+
+    const res = new Response(html, {
+        status: 200,
+        headers: {
+            'Content-Type': 'text/html; charset=UTF-8',
+            'Cache-Control': 'public, max-age=300, s-maxage=3600'
+        }
+    });
+    if (cache) {
+        c.executionCtx?.waitUntil(cache.put(cacheKey, res.clone()));
+    }
+    return res;
+});
 
 app.get('/admin', async (c) => applyStaticAssetCacheHeaders('/admin.html', await c.env.ASSETS.fetch(c.req.raw)));
 app.get('/cek-cv', async (c) => applyStaticAssetCacheHeaders('/cek-cv.html', await c.env.ASSETS.fetch(c.req.raw)));

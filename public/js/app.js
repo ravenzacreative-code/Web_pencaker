@@ -828,6 +828,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupEventListeners();
   setupCustomDropdowns();
   setupModalDismiss('job-detail-modal');
+  setupModalDismiss('job-share-modal');
   setupModalDismiss('poster-lightbox');
   setupCvMatcher();
 
@@ -1891,14 +1892,15 @@ async function loadJobs(options = {}) {
       applyFiltersAndRender();
     }
 
-    // Deep linking check ?job=:id
+    // Deep linking check ?job=:id or ?id=:id (opens exact shared job posting once cleanly)
     try {
       const urlParams = new URLSearchParams(window.location.search);
-      const targetJobId = urlParams.get('job');
-      if (targetJobId) {
+      const targetJobId = urlParams.get('job') || urlParams.get('id');
+      if (targetJobId && String(window._deepLinkHandledJobId || '') !== String(targetJobId)) {
+        window._deepLinkHandledJobId = String(targetJobId);
         setTimeout(() => {
           openJobDetail(targetJobId);
-        }, 300);
+        }, 120);
       }
     } catch (e) { }
   } finally {
@@ -2699,6 +2701,9 @@ function renderJobs(jobs) {
                   <i class="fa-solid fa-lock"></i> <span>Terkunci · Lihat Info</span>
                 </button>
               ` : `
+                <button type="button" class="btn btn-outline btn-sm btn-share-card" onclick="openJobShareModal(${job.id}, event)" title="Bagikan lowongan lengkap + poster ke WhatsApp" aria-label="Bagikan lowongan ${escapeHtml(job.title)}">
+                  <i class="fa-solid fa-share-nodes"></i>
+                </button>
                 <button type="button" class="btn btn-outline btn-sm btn-detail-job" onclick="openJobDetail(${job.id}, event)" title="Lihat kualifikasi & deskripsi lengkap">
                   <i class="fa-regular fa-eye"></i> <span>Detail</span>
                 </button>
@@ -3591,14 +3596,14 @@ async function openJobDetail(jobId, clickEvent = null) {
           ${isLocked ? '' : `
             <div class="share-box">
               <div class="share-box-title">
-                <i class="fa-solid fa-share-nodes"></i> Bagikan Info Lowongan Ini
+                <i class="fa-solid fa-share-nodes"></i> Bagikan Info Lowongan + Poster
               </div>
               <div class="share-btns">
-                <button type="button" class="share-btn share-wa" onclick="shareWhatsApp('${safeTitle}', '${safeCompany}', ${job.id})" title="Bagikan ke WhatsApp">
-                  <i class="fa-brands fa-whatsapp"></i> WhatsApp
+                <button type="button" class="share-btn share-wa" onclick="openJobShareModal(${job.id}, event)" title="Bagikan info lengkap + gambar poster ke WhatsApp">
+                  <i class="fa-brands fa-whatsapp"></i> Share WA + Poster
                 </button>
                 <button type="button" class="share-btn share-copy" onclick="copyJobLink(${job.id})" title="Salin Tautan">
-                  <i class="fa-regular fa-copy"></i> Salin Tautan
+                  <i class="fa-regular fa-copy"></i> Salin Link
                 </button>
               </div>
             </div>
@@ -4180,15 +4185,470 @@ window.copyToClipboard = function (text, successMsg) {
   });
 };
 
-// Sharing helpers
+// ==============================================================
+// RICH WHATSAPP SHARE (INFO LENGKAP + GAMBAR POSTER + OG PREVIEW)
+// ==============================================================
+let _activeShareState = { jobId: null, posterUrl: '', slideIndex: 0, slides: [], fullText: '' };
+
+function getJobByIdFromState(jobId) {
+  const numId = Number(jobId);
+  const raw = (rawAllJobs || []).find(j => Number(j.id) === numId)
+    || (window.rawAllJobs || []).find(j => Number(j.id) === numId);
+  if (!raw) return null;
+  return typeof window.cleanJobData === 'function' ? window.cleanJobData(raw) : raw;
+}
+
+function getJobShareUrl(id) {
+  if (!id) return 'https://kitakerja.biz.id/';
+  const host = (window.location.hostname || '').toLowerCase();
+  const isLocal = !host || host === 'localhost' || host === '127.0.0.1';
+  // Always use production HTTPS domain so WhatsApp renders a clickable link + OG poster card (WA servers cannot reach 127.0.0.1)
+  const baseOrigin = isLocal ? 'https://kitakerja.biz.id' : window.location.origin;
+  return `${baseOrigin}/share/${encodeURIComponent(String(id))}`;
+}
+
+function getJobShareSlides(job) {
+  if (!job) return [];
+  const flyers = typeof getJobFlyerImages === 'function' ? getJobFlyerImages(job) : [];
+  const validFlyers = flyers.filter(src => src && typeof src === 'string' && isManualJobFlyer({ poster_image: src }));
+  if (validFlyers.length > 0) return validFlyers;
+  const cover = getEffectiveJobCover(job);
+  return cover ? [cover] : [];
+}
+
+function buildCompleteJobShareText(job) {
+  if (!job) return '';
+  const contacts = extractJobContacts(job);
+  const reqs = parseStructuredList(job.requirements);
+  const shareUrl = getJobShareUrl(job.id);
+
+  // Clean, universal professional Unicode icons (never garbled across Android / iOS / WA Web)
+  const IC_PIN = '\u{1F4CC}';      // 📌
+  const IC_ROLE = '\u{1F4BC}';     // 💼
+  const IC_COMP = '\u{1F3E2}';     // 🏢
+  const IC_LOC = '\u{1F4CD}';      // 📍
+  const IC_DATE = '\u{1F4C5}';     // 📅
+  const IC_LIST = '\u{1F4CB}';     // 📋
+  const IC_LINK = '\u{1F517}';     // 🔗
+
+  const lines = [];
+  lines.push(`${IC_PIN} *LOWONGAN KERJA TERBARU*`);
+  lines.push('');
+  lines.push(`${IC_ROLE} *Posisi:* ${job.title || '-'}`);
+  lines.push(`${IC_COMP} *Perusahaan:* ${job.company_name || '-'}`);
+  lines.push(`${IC_LOC} *Penempatan:* ${job.location || 'Indonesia'}`);
+
+  const deadlineText = (contacts.deadline_display || job.deadline || '').trim();
+  if (deadlineText) {
+    lines.push(`${IC_DATE} *Batas Lamaran:* ${deadlineText}`);
+  }
+
+  if (reqs.length > 0) {
+    lines.push('');
+    lines.push(`${IC_LIST} *Kualifikasi:*`);
+    reqs.slice(0, 10).forEach((item, idx) => {
+      lines.push(`${idx + 1}. ${item}`);
+    });
+    if (reqs.length > 10) {
+      lines.push(`... (+${reqs.length - 10} kualifikasi lainnya di tautan)`);
+    }
+  }
+
+  lines.push('');
+  lines.push(`${IC_LINK} *Lihat Detail & Lamar Resmi:*`);
+  lines.push(shareUrl);
+  lines.push('');
+  lines.push('_Informasi resmi melalui KitaKerja · kitakerja.biz.id_');
+
+  return lines.join('\n');
+}
+
+async function fetchPosterBlobForShare(imgUrl) {
+  if (!imgUrl) return null;
+  try {
+    if (imgUrl.startsWith('data:')) {
+      const res = await fetch(imgUrl);
+      if (res.ok) return await res.blob();
+    }
+    const res = await fetch(imgUrl, { mode: 'cors', credentials: 'omit' });
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    if (blob && blob.size > 0 && blob.type.startsWith('image/')) {
+      return blob;
+    }
+  } catch (e) {
+    // Fallback to image canvas draw if direct blob fails
+  }
+  return null;
+}
+
+async function convertBlobToPngBlob(blob) {
+  if (!blob) return null;
+  if (blob.type === 'image/png') return blob;
+  try {
+    const bitmap = typeof createImageBitmap === 'function' ? await createImageBitmap(blob) : null;
+    if (bitmap) {
+      const canvas = document.createElement('canvas');
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(bitmap, 0, 0);
+      bitmap.close();
+      return await new Promise(resolve => canvas.toBlob(b => resolve(b), 'image/png'));
+    }
+  } catch (e) { }
+  return new Promise((resolve) => {
+    const objUrl = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = img.naturalWidth || img.width;
+        canvas.height = img.naturalHeight || img.height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0);
+        URL.revokeObjectURL(objUrl);
+        canvas.toBlob(b => resolve(b), 'image/png');
+      } catch (err) {
+        URL.revokeObjectURL(objUrl);
+        resolve(null);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objUrl);
+      resolve(null);
+    };
+    img.src = objUrl;
+  });
+}
+
+async function convertBlobToJpegBlob(blob, quality = 0.92) {
+  if (!blob) return null;
+  if (blob.type === 'image/jpeg' || blob.type === 'image/jpg') return blob;
+  const drawToJpeg = (source, w, h) => new Promise((resolve) => {
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(source, 0, 0, w, h);
+      canvas.toBlob(b => resolve(b), 'image/jpeg', quality);
+    } catch (e) {
+      resolve(null);
+    }
+  });
+  try {
+    if (typeof createImageBitmap === 'function') {
+      const bitmap = await createImageBitmap(blob);
+      const out = await drawToJpeg(bitmap, bitmap.width, bitmap.height);
+      bitmap.close();
+      if (out) return out;
+    }
+  } catch (e) { }
+  return new Promise((resolve) => {
+    const objUrl = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = async () => {
+      const out = await drawToJpeg(img, img.naturalWidth || img.width, img.naturalHeight || img.height);
+      URL.revokeObjectURL(objUrl);
+      resolve(out);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objUrl);
+      resolve(null);
+    };
+    img.src = objUrl;
+  });
+}
+
+async function buildPosterFileForShare(imgUrl, job) {
+  const rawBlob = await fetchPosterBlobForShare(imgUrl);
+  if (!rawBlob) return null;
+  const slug = String(job?.title || 'loker')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 36) || 'loker';
+
+  // JPEG guarantees highest 1-bubble photo+caption support in WhatsApp Android & iOS
+  const jpgBlob = await convertBlobToJpegBlob(rawBlob, 0.92);
+  if (jpgBlob) {
+    return new File([jpgBlob], `poster-${slug}-${job?.id || 'kitakerja'}.jpg`, {
+      type: 'image/jpeg'
+    });
+  }
+  const pngBlob = await convertBlobToPngBlob(rawBlob);
+  if (pngBlob) {
+    return new File([pngBlob], `poster-${slug}-${job?.id || 'kitakerja'}.png`, {
+      type: 'image/png'
+    });
+  }
+  return new File([rawBlob], `poster-${slug}-${job?.id || 'kitakerja'}.webp`, {
+    type: rawBlob.type || 'image/webp'
+  });
+}
+
+function formatWaPreviewHtml(rawText) {
+  return escapeHtml(rawText || '')
+    .replace(/\*([^*\n]+)\*/g, '<strong>$1</strong>')
+    .replace(/_([^_\n]+)_/g, '<em>$1</em>')
+    .replace(/(https?:\/\/[^\s<]+)/g, '<span class="wa-bubble-link">$1</span>')
+    .replace(/\n/g, '<br>');
+}
+
+window.openJobShareModal = function (jobId, clickEvent = null) {
+  if (clickEvent) {
+    clickEvent.stopPropagation();
+    clickEvent.preventDefault();
+  }
+  const job = getJobByIdFromState(jobId);
+  if (!job) {
+    showToast('error', 'Data lowongan tidak ditemukan.');
+    return;
+  }
+
+  const modal = document.getElementById('job-share-modal');
+  const content = document.getElementById('job-share-modal-content');
+  if (!modal || !content) {
+    shareWhatsApp(job.title, job.company_name, job.id);
+    return;
+  }
+
+  const slides = getJobShareSlides(job);
+  const fullText = buildCompleteJobShareText(job);
+  const posterUrl = slides[0] || getEffectiveJobCover(job);
+  const canNativeFileShare = Boolean(typeof navigator !== 'undefined' && navigator.share && navigator.canShare);
+
+  _activeShareState = {
+    jobId: job.id,
+    posterUrl,
+    slideIndex: 0,
+    slides,
+    fullText
+  };
+
+  const slideThumbsHtml = slides.length > 1 ? `
+    <div class="share-poster-slides-bar">
+      ${slides.map((src, i) => `
+        <button type="button" class="share-slide-chip ${i === 0 ? 'active' : ''}" onclick="selectSharePosterSlide(${i})" title="Pilih Poster #${i + 1}">
+          Poster #${i + 1}
+        </button>
+      `).join('')}
+    </div>
+  ` : '';
+
+  const nowClock = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+
+  content.innerHTML = `
+    <div class="share-modal-header">
+      <div class="share-modal-header-icon"><i class="fa-brands fa-whatsapp"></i></div>
+      <div class="share-modal-header-meta">
+        <h3>Bagikan ke WhatsApp</h3>
+        <p>${escapeHtml(job.title)} &bull; ${escapeHtml(job.company_name)}</p>
+      </div>
+    </div>
+
+    <div class="share-modal-body">
+      <!-- Preview 1 Pesan Menyatu (Read-Only dari Sistem: Foto Poster di Atas + Teks di Bawah) -->
+      <div class="wa-chat-wallpaper">
+        <div class="wa-bubble-merged">
+          <div class="wa-bubble-photo-wrap">
+            <img id="share-modal-poster-img" src="${posterUrl}" alt="Poster ${escapeHtml(job.title)}" loading="eager">
+          </div>
+          <div class="wa-bubble-caption" id="share-modal-wa-rendered">${formatWaPreviewHtml(fullText)}</div>
+          <div class="wa-bubble-meta">
+            <span>${nowClock}</span>
+            <i class="fa-solid fa-check-double"></i>
+          </div>
+        </div>
+      </div>
+
+      ${slideThumbsHtml ? `
+        <div class="share-slides-row">
+          <span class="share-slides-label"><i class="fa-regular fa-images"></i> Pilih Poster:</span>
+          ${slideThumbsHtml}
+        </div>
+      ` : ''}
+
+      <div class="share-modal-actions">
+        <button type="button" class="btn-share-wa-primary" id="btn-share-wa-submit" onclick="executeRichWhatsAppShare(${job.id})">
+          <i class="fa-brands fa-whatsapp"></i>
+          <span>Bagikan ke WhatsApp</span>
+        </button>
+        <button type="button" class="btn btn-outline btn-sm btn-share-copy-link" onclick="copyJobLink(${job.id})">
+          <i class="fa-solid fa-link"></i> <span>Salin Link Postingan</span>
+        </button>
+      </div>
+    </div>
+  `;
+
+  modal.classList.add('active');
+};
+
+window.selectSharePosterSlide = function (idx) {
+  if (!_activeShareState || !Array.isArray(_activeShareState.slides)) return;
+  const target = _activeShareState.slides[idx];
+  if (!target) return;
+  _activeShareState.slideIndex = idx;
+  _activeShareState.posterUrl = target;
+  const img = document.getElementById('share-modal-poster-img');
+  if (img) img.src = target;
+  document.querySelectorAll('.share-slide-chip').forEach((btn, i) => {
+    btn.classList.toggle('active', i === idx);
+  });
+};
+
+window.copyShareModalFullText = async function () {
+  const ta = document.getElementById('share-modal-wa-textarea');
+  const txt = (ta ? ta.value : _activeShareState.fullText) || '';
+  if (!txt) return;
+  try {
+    await navigator.clipboard.writeText(txt);
+    showToast('success', 'Teks info lowongan lengkap berhasil disalin ke clipboard!');
+  } catch (e) {
+    if (ta) {
+      ta.select();
+      document.execCommand('copy');
+      showToast('success', 'Teks info lowongan lengkap berhasil disalin!');
+    }
+  }
+};
+
+window.copyShareModalPosterImage = async function (silent = false) {
+  const posterUrl = _activeShareState.posterUrl;
+  if (!posterUrl) {
+    if (!silent) showToast('error', 'Gambar poster tidak tersedia.');
+    return false;
+  }
+  const btn = document.getElementById('btn-copy-poster-img');
+  const origHtml = btn ? btn.innerHTML : '';
+  if (btn && !silent) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Menyalin...</span>';
+  }
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.write === 'function' && typeof ClipboardItem === 'function') {
+      const rawBlob = await fetchPosterBlobForShare(posterUrl);
+      const pngBlob = await convertBlobToPngBlob(rawBlob);
+      if (pngBlob) {
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })]);
+        if (!silent) showToast('success', 'Gambar poster disalin! Tinggal Ctrl+V di chat WhatsApp.');
+        return true;
+      }
+    }
+    if (!silent) {
+      showToast('info', 'Browser ini tidak mendukung salin gambar langsung. Klik "Unduh Poster" untuk melampirkan gambar.');
+    }
+    return false;
+  } catch (err) {
+    if (!silent) {
+      showToast('info', 'Gagal menyalin gambar otomatis. Klik "Unduh Poster" untuk melampirkan gambar.');
+    }
+    return false;
+  } finally {
+    if (btn && !silent) {
+      btn.disabled = false;
+      btn.innerHTML = origHtml;
+    }
+  }
+};
+
+window.downloadShareModalPoster = async function () {
+  const posterUrl = _activeShareState.posterUrl;
+  const job = getJobByIdFromState(_activeShareState.jobId);
+  if (!posterUrl) return;
+  const slug = String(job?.title || 'poster-loker').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40) || 'poster-loker';
+  try {
+    const blob = await fetchPosterBlobForShare(posterUrl);
+    if (blob) {
+      const ext = blob.type === 'image/png' ? 'png' : (blob.type === 'image/jpeg' ? 'jpg' : 'webp');
+      const objUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = objUrl;
+      a.download = `${slug}-${job?.id || 'kitakerja'}.${ext}`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(objUrl), 2000);
+      showToast('success', 'Gambar poster berhasil diunduh!');
+      return;
+    }
+  } catch (e) { }
+  window.open(posterUrl, '_blank', 'noopener,noreferrer');
+};
+
+window.executeRichWhatsAppShare = async function (jobId) {
+  const job = getJobByIdFromState(jobId || _activeShareState.jobId);
+  if (!job) return;
+
+  // Always use the immutable system-generated message (not user-editable)
+  const shareText = buildCompleteJobShareText(job);
+  const posterUrl = _activeShareState.posterUrl || getJobShareSlides(job)[0] || getEffectiveJobCover(job);
+
+  const btn = document.getElementById('btn-share-wa-submit');
+  const origHtml = btn ? btn.innerHTML : '';
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Menyiapkan Poster &amp; Pesan...</span>';
+  }
+
+  try {
+    // 1. Mobile ONLY (Android/iOS): Native Web Share API merges JPEG poster + caption into 1 single WhatsApp bubble.
+    //    NOTE: Skip navigator.share({ files, text }) on Windows/Desktop because Windows Share Sheet + WhatsApp Desktop
+    //    splits files and text into 2 separate chat bubbles!
+    const isMobileDevice = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+    if (isMobileDevice && typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof navigator.canShare === 'function') {
+      const posterFile = await buildPosterFileForShare(posterUrl, job);
+      if (posterFile && navigator.canShare({ files: [posterFile] })) {
+        try {
+          await navigator.share({
+            files: [posterFile],
+            text: shareText
+          });
+          showToast('success', 'Poster & informasi lowongan berhasil dibagikan!');
+          return;
+        } catch (shareErr) {
+          if (shareErr && shareErr.name === 'AbortError') {
+            return;
+          }
+        }
+      }
+    }
+
+    // 2. Desktop / Laptop (WhatsApp Web & Desktop): Send 1 single message via api.whatsapp.com/send
+    //    (NEVER 2 separate bubbles!). Once /share/:id is deployed on kitakerja.biz.id, WhatsApp automatically
+    //    displays the Poster OG Image at the top of this exact 1 bubble + clickable link to the job posting!
+    const maxWaChars = 3400;
+    const safeWaText = shareText.length > maxWaChars
+      ? shareText.slice(0, maxWaChars - 120).trimEnd() + `\n...\n\n\u{1F517} *Lihat Detail & Lamar Resmi:*\n${getJobShareUrl(job.id)}`
+      : shareText;
+
+    const waUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(safeWaText)}`;
+    window.open(waUrl, '_blank', 'noopener,noreferrer');
+    showToast('info', 'WhatsApp dibuka sebagai 1 pesan menyatu (preview foto poster aktif setelah deploy ke kitakerja.biz.id).');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = origHtml;
+    }
+  }
+};
+
+// Backward-compatible wrapper
 function shareWhatsApp(title, company, id) {
-  const url = id ? (window.location.origin + window.location.pathname + `?job=${id}`) : window.location.href;
-  const text = encodeURIComponent(`*INFORMASI LOWONGAN KERJA RESMI*\n\nPosisi: *${title}*\nPerusahaan: *${company || '-'}*\n\nLihat poster dan kontak perekrut resmi di:\n${url}`);
+  if (id && getJobByIdFromState(id)) {
+    window.openJobShareModal(id);
+    return;
+  }
+  const url = getJobShareUrl(id);
+  const text = encodeURIComponent(`📢 *INFO LOWONGAN KERJA RESMI*\n\n💼 *Posisi:* ${title}\n🏢 *Perusahaan:* ${company || '-'}\n\n🔗 *Lihat poster & lamar resmi di:*\n${url}`);
   window.open(`https://api.whatsapp.com/send?text=${text}`, '_blank', 'noopener,noreferrer');
 }
 
 function copyJobLink(id) {
-  const url = window.location.origin + window.location.pathname + `?job=${id}`;
+  const url = getJobShareUrl(id);
   if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
     navigator.clipboard.writeText(url).then(() => {
       showToast('info', 'Tautan info lowongan berhasil disalin ke clipboard.');
