@@ -420,3 +420,39 @@ export async function persistJobImagesToStaticStorage(env, payload, jobIdHint = 
     }
     return payload;
 }
+
+/**
+ * Convert base64 data:image/* fields in Link Bio payload (profile.avatar & links[*].thumbnail)
+ * into static immutable Supabase Storage CDN URLs once at save time.
+ * Keeps /api/bio-links payload tiny (~1.5 KB instead of 100+ KB base64) and eliminates localStorage bloat.
+ */
+export async function persistBioImagesToStaticStorage(env, payload) {
+    if (!payload || typeof payload !== 'object') return payload;
+    const dedupe = new Map();
+
+    const resolveOne = async (val, slotLabel) => {
+        if (typeof val !== 'string' || !val.startsWith('data:image/')) return val;
+        if (dedupe.has(val)) return dedupe.get(val);
+        const promise = uploadDataUrlToPublicStorage(env, val, `bio_${slotLabel}`);
+        dedupe.set(val, promise);
+        return promise;
+    };
+
+    const tasks = [];
+    if (payload.profile && typeof payload.profile.avatar === 'string' && payload.profile.avatar.startsWith('data:image/')) {
+        tasks.push(resolveOne(payload.profile.avatar, 'avatar').then(u => { payload.profile.avatar = u; }));
+    }
+    if (Array.isArray(payload.links)) {
+        payload.links.forEach((item, idx) => {
+            if (item && typeof item.thumbnail === 'string' && item.thumbnail.startsWith('data:image/')) {
+                const safeId = String(item.id || idx).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 16) || String(idx);
+                tasks.push(resolveOne(item.thumbnail, `thumb_${safeId}`).then(u => { item.thumbnail = u; }));
+            }
+        });
+    }
+
+    if (tasks.length > 0) {
+        await Promise.all(tasks);
+    }
+    return payload;
+}

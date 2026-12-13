@@ -13,7 +13,8 @@ import {
     getUploadResponseFromR2,
     deleteUploadFromR2,
     sanitizeR2Key,
-    persistJobImagesToStaticStorage
+    persistJobImagesToStaticStorage,
+    persistBioImagesToStaticStorage
 } from './lib/r2.js';
 import {
     getSupabaseConfig,
@@ -675,7 +676,7 @@ app.get('/api/health', (c) => {
  */
 app.get('/api/bootstrap', async (c) => {
     try {
-        return await withEdgeCache(c, 86400, () => getBootstrapBundle(c.env), { softTtl: 1800, checkStamp: true });
+        return await withEdgeCache(c, 86400, () => getBootstrapBundle(c.env), { softTtl: 30, checkStamp: true });
     } catch (err) {
         const status = err?.status === 503 ? 503 : 500;
         return c.json(
@@ -763,7 +764,7 @@ app.get('/api/config', async (c) => {
 // ==========================================
 app.get('/api/settings', async (c) => {
     try {
-        return await withEdgeCache(c, 86400, () => getSettings(c.env), { softTtl: 1800, checkStamp: true });
+        return await withEdgeCache(c, 86400, () => getSettings(c.env), { softTtl: 30, checkStamp: true });
     } catch (err) {
         return c.json({ error: err.message }, 500);
     }
@@ -773,7 +774,7 @@ app.post('/api/settings', requireAdminAuth, async (c) => {
     try {
         const body = await c.req.json();
         await saveSettings(c.env, body);
-        purgeEdgeCaches(c);
+        await purgeEdgeCachesForOrigin(new URL(c.req.url).origin);
         return c.json({ success: true, message: 'Pengaturan berhasil disimpan!' });
     } catch (err) {
         return c.json({ error: err.message }, 500);
@@ -788,7 +789,7 @@ app.get('/api/bio-links', async (c) => {
         return await withEdgeCache(c, 86400, async () => {
             const data = await getBioLinks(c.env);
             return { success: true, data };
-        }, { softTtl: 1800, checkStamp: true });
+        }, { softTtl: 5, checkStamp: true });
     } catch (err) {
         return c.json({ error: err.message }, 500);
     }
@@ -797,8 +798,9 @@ app.get('/api/bio-links', async (c) => {
 app.put('/api/bio-links', requireAdminAuth, async (c) => {
     try {
         const body = await c.req.json();
+        await persistBioImagesToStaticStorage(c.env, body);
         const saved = await saveBioLinks(c.env, body);
-        purgeEdgeCaches(c);
+        await purgeEdgeCachesForOrigin(new URL(c.req.url).origin);
         return c.json({ success: true, data: saved, message: 'Link Bio berhasil disimpan!' });
     } catch (err) {
         return c.json({ error: err.message }, 500);
@@ -977,7 +979,7 @@ app.get('/api/jobs', async (c) => {
         return await withEdgeCache(c, ttl, async () => {
             const jobs = await getJobs(c.env, { status, category, location, education, search });
             return { success: true, data: jobs };
-        }, { softTtl: isDefaultFeed ? 1800 : 180, checkStamp: isDefaultFeed });
+        }, { softTtl: isDefaultFeed ? 30 : 180, checkStamp: isDefaultFeed });
     } catch (err) {
         const status = err?.status === 503 ? 503 : 500;
         return c.json({ success: false, error: status === 503 ? 'Database sedang sibuk, coba lagi sebentar.' : err.message }, status, status === 503 ? { 'Retry-After': '5' } : {});
@@ -1656,6 +1658,7 @@ async function serveLinksPage(c) {
     const res = await serveAssetPath(c, '/links.html');
     if (res.status === 200) {
         const headers = new Headers(res.headers);
+        headers.set('Content-Type', 'text/html; charset=UTF-8');
         headers.set('Cache-Control', 'public, max-age=300, s-maxage=600, stale-while-revalidate=86400');
         return new Response(res.body, { status: 200, headers });
     }

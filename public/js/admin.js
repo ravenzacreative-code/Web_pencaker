@@ -1184,7 +1184,7 @@ function compressImageFileToDataUrl(file, maxDim = 1280, quality = 0.82) {
     reader.onerror = () => resolve('');
     reader.onload = (evt) => {
       const rawDataUrl = evt.target.result;
-      if (!file || !file.type || !file.type.startsWith('image/') || file.type === 'image/svg+xml' || file.size <= 100 * 1024) {
+      if (!file || !file.type || !file.type.startsWith('image/') || file.type === 'image/svg+xml' || (maxDim > 400 && file.size <= 100 * 1024)) {
         resolve(rawDataUrl);
         return;
       }
@@ -10680,6 +10680,7 @@ window.saveBioLinksConfig = async function() {
 
     if (res.ok && res.data && res.data.data) {
       bioLinksState = res.data.data;
+      try { localStorage.setItem('kitakerja_bio_links_cache_v1', JSON.stringify(res.data.data)); } catch (e) {}
       renderBioProfileInputs();
       renderBioAdminLinksList();
       renderBioLivePreview();

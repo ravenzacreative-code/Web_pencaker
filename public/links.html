@@ -872,15 +872,33 @@
         }
       }
 
+      function safeBioUrl(raw) {
+        const u = String(raw || '').trim();
+        if (!u) return '#';
+        if (/^(https?:\/\/|mailto:|tel:|\/)/i.test(u)) return u;
+        if (/^[a-z][a-z0-9+.-]*:/i.test(u)) return '#';
+        return 'https://' + u;
+      }
+
       let lastRenderedSig = '';
       function renderBioPage(data) {
         if (!data) return;
-        const sig = JSON.stringify(data);
-        if (sig === lastRenderedSig) return;
-        lastRenderedSig = sig;
-
         const profile = data.profile || {};
         const links = Array.isArray(data.links) ? data.links.filter(l => l && l.active !== false && l.url) : [];
+        const sig = JSON.stringify({
+          profile,
+          links: links.map(l => ({
+            id: l.id,
+            title: l.title,
+            subtitle: l.subtitle,
+            url: l.url,
+            icon: l.icon,
+            thumbnail: l.thumbnail,
+            badge: l.badge
+          }))
+        });
+        if (sig === lastRenderedSig) return;
+        lastRenderedSig = sig;
 
         applyThemeAndEffects(profile);
 
@@ -902,8 +920,19 @@
 
         const avatarEl = document.getElementById('bio-avatar');
         if (avatarEl) {
-          const avatarSrc = profile.avatar || '/uploads/kerjahub-logo-hd.png?v=20261127_01';
-          avatarEl.innerHTML = `<img src="${esc(avatarSrc)}" alt="${esc(profile.name || 'KerjaHub')}" decoding="async">`;
+          const fallbackLogo = '/uploads/kerjahub-logo-hd.png?v=20261127_01';
+          const avatarSrc = profile.avatar || fallbackLogo;
+          avatarEl.innerHTML = `<img src="${esc(avatarSrc)}" alt="${esc(profile.name || 'KitaKerja')}" decoding="async">`;
+          const avImg = avatarEl.querySelector('img');
+          if (avImg) {
+            avImg.addEventListener('error', () => {
+              if (avImg.getAttribute('src') !== fallbackLogo) {
+                avImg.setAttribute('src', fallbackLogo);
+              } else {
+                avatarEl.innerHTML = SVG_ICONS.briefcase;
+              }
+            }, { once: true });
+          }
         }
 
         const listEl = document.getElementById('bio-links-list');
@@ -912,12 +941,13 @@
         } else {
           listEl.innerHTML = links.map((item, idx) => {
             const iconKey = SVG_ICONS[item.icon] ? item.icon : 'link';
+            const cleanUrl = safeBioUrl(item.url);
             const thumbHtml = item.thumbnail
-              ? `<img src="${esc(item.thumbnail)}" alt="${esc(item.title)}" loading="${idx < 4 ? 'eager' : 'lazy'}" decoding="async">`
+              ? `<img src="${esc(item.thumbnail)}" alt="${esc(item.title)}" loading="${idx < 4 ? 'eager' : 'lazy'}" decoding="async" data-fallback-icon="${esc(iconKey)}">`
               : SVG_ICONS[iconKey];
-            const subText = item.subtitle ? item.subtitle : getDomainLabel(item.url);
+            const subText = item.subtitle ? item.subtitle : getDomainLabel(cleanUrl);
             return `
-              <a class="bio-link-card" style="--card-idx: ${idx};" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer" data-link-id="${esc(item.id)}">
+              <a class="bio-link-card" style="--card-idx: ${idx};" href="${esc(cleanUrl)}" target="_blank" rel="noopener noreferrer" data-link-id="${esc(item.id)}">
                 <div class="bio-link-thumb tone-${esc(iconKey)}">${thumbHtml}</div>
                 <div class="bio-link-body">
                   <div class="bio-link-title-row">
@@ -931,6 +961,14 @@
             `;
           }).join('');
 
+          listEl.querySelectorAll('.bio-link-thumb img').forEach(imgEl => {
+            imgEl.addEventListener('error', () => {
+              const fbKey = imgEl.getAttribute('data-fallback-icon') || 'link';
+              const wrap = imgEl.parentElement;
+              if (wrap) wrap.innerHTML = SVG_ICONS[fbKey] || SVG_ICONS.link;
+            }, { once: true });
+          });
+
           listEl.querySelectorAll('.bio-link-card').forEach(card => {
             card.addEventListener('click', () => {
               trackClick(card.getAttribute('data-link-id'));
@@ -941,11 +979,11 @@
         const socialsEl = document.getElementById('bio-socials');
         const socialItems = [];
         if (profile.instagram_url) {
-          const igUrl = /^https?:\/\//i.test(profile.instagram_url) ? profile.instagram_url : `https://${profile.instagram_url}`;
+          const igUrl = safeBioUrl(profile.instagram_url);
           socialItems.push(`<a class="bio-social-btn ig" href="${esc(igUrl)}" target="_blank" rel="noopener noreferrer">${SVG_ICONS.instagram} Instagram</a>`);
         }
         if (profile.tiktok_url) {
-          const ttUrl = /^https?:\/\//i.test(profile.tiktok_url) ? profile.tiktok_url : `https://${profile.tiktok_url}`;
+          const ttUrl = safeBioUrl(profile.tiktok_url);
           socialItems.push(`<a class="bio-social-btn tt" href="${esc(ttUrl)}" target="_blank" rel="noopener noreferrer">${SVG_ICONS.tiktok} TikTok</a>`);
         }
         if (socialItems.length > 0) {
@@ -961,10 +999,15 @@
         shareBtn.addEventListener('click', async () => {
           const url = window.location.href;
           if (navigator.share) {
-            try { await navigator.share({ title: document.title, url }); return; } catch (e) {}
+            try {
+              await navigator.share({ title: document.title, url });
+              return;
+            } catch (e) {
+              if (e && e.name === 'AbortError') return;
+            }
           }
           if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(url).then(() => showToast('Link Bio berhasil disalin!'));
+            navigator.clipboard.writeText(url).then(() => showToast('Link Bio berhasil disalin!')).catch(() => showToast(url));
           } else {
             showToast(url);
           }
@@ -984,14 +1027,19 @@
         }
       } catch (e) {}
 
-      // 2. Revalidate silently from Edge-cached API
-      fetch('/api/bio-links')
-        .then(r => r.json())
+      // 2. Always revalidate cleanly against Edge-cached ETag API (no stale mobile WebView cache)
+      fetch('/api/bio-links', { cache: 'no-cache' })
+        .then(r => {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.json();
+        })
         .then(res => {
           const fresh = (res && res.data) || res || null;
           if (fresh && fresh.profile) {
             try { localStorage.setItem(CACHE_KEY, JSON.stringify(fresh)); } catch (e) {}
             renderBioPage(fresh);
+          } else if (!hadCache) {
+            throw new Error('Invalid bio links payload');
           }
         })
         .catch(() => {

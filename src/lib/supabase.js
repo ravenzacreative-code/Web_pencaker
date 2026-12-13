@@ -616,17 +616,18 @@ export async function getBootstrapBundle(env) {
 
 export async function saveSettings(env, settingsData) {
     const currentSettings = await getSettings(env);
+    const nowIso = new Date().toISOString();
     const mergedSettings = {
         ...(currentSettings && typeof currentSettings === 'object' ? currentSettings : {}),
         ...(settingsData && typeof settingsData === 'object' ? settingsData : {}),
-        updated_at: new Date().toISOString()
+        updated_at: nowIso
     };
     const existing = await supabaseFetch(env, 'jobs?status=eq.system_settings&limit=1&select=id');
     const jsonStr = JSON.stringify(mergedSettings);
     if (Array.isArray(existing) && existing.length > 0) {
         await supabaseFetch(env, `jobs?id=eq.${existing[0].id}`, {
             method: 'PATCH',
-            body: JSON.stringify({ description: jsonStr })
+            body: JSON.stringify({ description: jsonStr, updated_at: nowIso })
         });
     } else {
         await supabaseFetch(env, 'jobs', {
@@ -636,7 +637,8 @@ export async function saveSettings(env, settingsData) {
                 company_name: 'SYSTEM',
                 location: 'SYSTEM',
                 status: 'system_settings',
-                description: jsonStr
+                description: jsonStr,
+                updated_at: nowIso
             })
         });
     }
@@ -710,7 +712,7 @@ const ALLOWED_BIO_THEMES = ['clean', 'ocean', 'emerald', 'sunset', 'midnight', '
 const ALLOWED_BIO_EFFECTS = ['auto', 'aurora', 'waves', 'stars', 'bubbles', 'grid'];
 const ALLOWED_BIO_CARDS = ['glass', 'solid', 'outline', 'pill'];
 
-function normalizeBioLinksPayload(raw, existing = null) {
+function normalizeBioLinksPayload(raw, existing = null, { touchUpdatedAt = false } = {}) {
     const base = existing || DEFAULT_BIO_LINKS;
     const rawProfile = (raw && typeof raw.profile === 'object' && raw.profile) ? raw.profile : {};
     const profile = {
@@ -781,7 +783,9 @@ function normalizeBioLinksPayload(raw, existing = null) {
     return {
         profile,
         links,
-        updated_at: new Date().toISOString()
+        updated_at: touchUpdatedAt
+            ? new Date().toISOString()
+            : (raw?.updated_at || existing?.updated_at || '2026-01-01T00:00:00.000Z')
     };
 }
 
@@ -816,7 +820,7 @@ export async function getBioLinks(env, { includeVisitorHashes = false } = {}) {
 
 export async function saveBioLinks(env, payload) {
     const current = await getBioLinks(env, { includeVisitorHashes: true });
-    const normalized = normalizeBioLinksPayload(payload, current);
+    const normalized = normalizeBioLinksPayload(payload, current, { touchUpdatedAt: true });
     await saveSettings(env, { bio_links: normalized });
     return stripBioVisitorHashes(normalized);
 }
