@@ -1194,6 +1194,15 @@ function setupCustomDropdowns() {
           applyFiltersAndRender();
         } else if (dropdown.id === 'dropdown-location') {
           activeFilters.location = val;
+          syncSidebarInputs();
+          applyFiltersAndRender();
+        } else if (dropdown.id === 'dropdown-jobtype') {
+          activeFilters.job_type = val;
+          syncSidebarInputs();
+          applyFiltersAndRender();
+        } else if (dropdown.id === 'dropdown-experience') {
+          activeFilters.experience = val;
+          syncSidebarInputs();
           applyFiltersAndRender();
         } else if (dropdown.id === 'dropdown-sort') {
           activeFilters.sort = val;
@@ -1358,7 +1367,15 @@ function formatCompactViews(views) {
   return String(num);
 }
 
-// Render Popular Categories Ranked Strictly by Total Views
+// Smooth horizontal scroll helper for Category Quick-Browse strip
+window.scrollCategoryStrip = function (dir) {
+  const el = document.getElementById('kategori-section');
+  if (!el) return;
+  const step = Math.max(260, Math.round(el.clientWidth * 0.72));
+  el.scrollBy({ left: dir * step, behavior: 'smooth' });
+};
+
+// Render Popular Categories Ranked Strictly by Total Views (Clean Horizontal Cards)
 function renderPopularCategoriesByViews() {
   const section = document.getElementById('kategori-section');
   if (!section) return;
@@ -1382,8 +1399,8 @@ function renderPopularCategoriesByViews() {
   });
 
   let ranked = Array.from(statsMap.values()).sort((a, b) => {
-    if (b.views !== a.views) return b.views - a.views;
     if (b.count !== a.count) return b.count - a.count;
+    if (b.views !== a.views) return b.views - a.views;
     return a.name.localeCompare(b.name);
   });
 
@@ -1393,14 +1410,18 @@ function renderPopularCategoriesByViews() {
       .slice(0, 6)
       .map(c => ({ name: c.name, views: 0, count: 0 }));
   } else {
-    ranked = ranked.slice(0, 8);
+    ranked = ranked.slice(0, 10);
   }
 
+  const totalOpenCount = visibleJobs.filter(j => !isJobLocked(j)).length;
   const isAllActive = !activeFilters.category || activeFilters.category === 'Semua';
   let html = `
-    <span class="trending-label"><svg class="pro-ico pro-ico-sm" aria-hidden="true"><use href="#ico-flame"/></svg> Kategori Terpopuler:</span>
-    <button type="button" class="chip-keyword ${isAllActive ? 'active' : ''}" id="btn-search-all-cat" data-category="Semua" title="Tampilkan Semua Kategori">
-      <svg class="pro-ico pro-ico-xs" aria-hidden="true"><use href="#ico-layers"/></svg> Semua Kategori
+    <button type="button" class="chip-keyword category-card ${isAllActive ? 'active' : ''}" id="btn-search-all-cat" data-category="Semua" title="Tampilkan Semua Kategori">
+      <span class="category-icon-box" aria-hidden="true"><i class="fa-solid fa-layer-group"></i></span>
+      <span class="category-card-meta">
+        <span class="category-title">Semua Kategori</span>
+        <span class="category-link-text">${totalOpenCount > 0 ? totalOpenCount + ' lowongan aktif' : 'Lihat seluruh posisi'}</span>
+      </span>
     </button>
   `;
 
@@ -1410,16 +1431,22 @@ function renderPopularCategoriesByViews() {
       matchFilterOption(item.name, activeFilters.category)
     );
     const iconCls = getCategoryIcon(item.name);
+    const countLabel = item.count > 0 ? `${item.count} lowongan` : 'Lihat posisi';
     html += `
-      <button type="button" class="chip-keyword ${isActive ? 'active' : ''}" data-category="${escapeHtml(item.name)}" title="Filter kategori ${escapeHtml(item.name)} (${item.views.toLocaleString('id-ID')}x dilihat)">
-        <i class="fa-solid ${iconCls}"></i>
-        <span>${escapeHtml(item.name)}</span>
-        <span class="chip-views-badge" title="${item.views.toLocaleString('id-ID')}x dilihat &bull; ${item.count} lowongan"><i class="fa-regular fa-eye"></i> ${formatCompactViews(item.views)}</span>
+      <button type="button" class="chip-keyword category-card ${isActive ? 'active' : ''}" data-category="${escapeHtml(item.name)}" title="Filter kategori ${escapeHtml(item.name)} (${item.count} lowongan)">
+        <span class="category-icon-box" aria-hidden="true"><i class="fa-solid ${iconCls}"></i></span>
+        <span class="category-card-meta">
+          <span class="category-title">${escapeHtml(item.name)}</span>
+          <span class="category-link-text">${countLabel}</span>
+        </span>
       </button>
     `;
   });
 
   section.innerHTML = html;
+  if (typeof observePortalMotionElements === 'function') {
+    observePortalMotionElements(section.querySelectorAll('.category-card'), 'category');
+  }
 }
 
 // Render Master Data to Filter DOM Elements
@@ -1472,7 +1499,49 @@ function renderMasterDataToDOM(rawData) {
     locMenu.innerHTML = locHtml;
   }
 
-  // 3. Sidebar Categories Filter (#sidebar-filter-categories)
+  // 3. Top Filter Bar: Job Type Dropdown (#dropdown-jobtype-menu)
+  const jtMenu = document.getElementById('dropdown-jobtype-menu');
+  if (jtMenu && Array.isArray(data.job_types)) {
+    let jtHtml = `
+      <div class="dropdown-item ${activeFilters.job_type === 'Semua' ? 'active' : ''}" data-value="Semua">
+        <div class="dropdown-item-left"><i class="fa-regular fa-clock"></i><span>Semua Tipe</span></div>
+        <i class="fa-solid fa-check dropdown-check"></i>
+      </div>
+    `;
+    data.job_types.forEach(t => {
+      const isChecked = activeFilters.job_type !== 'Semua' && matchFilterOption(t.name, activeFilters.job_type);
+      jtHtml += `
+        <div class="dropdown-item ${isChecked ? 'active' : ''}" data-value="${escapeHtml(t.name)}">
+          <div class="dropdown-item-left"><i class="fa-solid fa-briefcase"></i><span>${escapeHtml(t.name)}</span></div>
+          <i class="fa-solid fa-check dropdown-check"></i>
+        </div>
+      `;
+    });
+    jtMenu.innerHTML = jtHtml;
+  }
+
+  // 4. Top Filter Bar: Experience Level Dropdown (#dropdown-experience-menu)
+  const expMenu = document.getElementById('dropdown-experience-menu');
+  if (expMenu && Array.isArray(data.experience_levels)) {
+    let expHtml = `
+      <div class="dropdown-item ${activeFilters.experience === 'Semua' ? 'active' : ''}" data-value="Semua">
+        <div class="dropdown-item-left"><i class="fa-solid fa-user-graduate"></i><span>Semua Level</span></div>
+        <i class="fa-solid fa-check dropdown-check"></i>
+      </div>
+    `;
+    data.experience_levels.forEach(e => {
+      const isChecked = activeFilters.experience !== 'Semua' && matchFilterOption(e.name, activeFilters.experience);
+      expHtml += `
+        <div class="dropdown-item ${isChecked ? 'active' : ''}" data-value="${escapeHtml(e.name)}">
+          <div class="dropdown-item-left"><i class="fa-solid fa-award"></i><span>${escapeHtml(e.name)}</span></div>
+          <i class="fa-solid fa-check dropdown-check"></i>
+        </div>
+      `;
+    });
+    expMenu.innerHTML = expHtml;
+  }
+
+  // Legacy sidebar radios (if present on secondary templates)
   const sideCat = document.getElementById('sidebar-filter-categories');
   if (sideCat && Array.isArray(data.categories)) {
     let sideCatHtml = `
@@ -1647,24 +1716,34 @@ function syncSidebarInputs() {
       : (r.value !== 'Semua' && matchFilterOption(r.value, activeFilters.experience));
   });
 
-  // Sync custom category dropdown
-  const catDropdown = document.getElementById('dropdown-category');
-  if (catDropdown) {
-    const items = catDropdown.querySelectorAll('.dropdown-item');
-    items.forEach(i => {
-      const isMatch = activeFilters.category === 'Semua'
+  // Sync all custom dropdowns (Category, Location, Job Type, Experience)
+  const syncCustomDropdown = (dropdownId, activeVal, defaultLabel) => {
+    const dd = document.getElementById(dropdownId);
+    if (!dd) return;
+    let matchedText = defaultLabel;
+    dd.querySelectorAll('.dropdown-item').forEach(i => {
+      const isMatch = activeVal === 'Semua'
         ? i.dataset.value === 'Semua'
-        : (i.dataset.value !== 'Semua' && matchFilterOption(i.dataset.value, activeFilters.category));
+        : (i.dataset.value !== 'Semua' && matchFilterOption(i.dataset.value, activeVal));
       if (isMatch) {
         i.classList.add('active');
         const textSpan = i.querySelector('.dropdown-item-left span') || i.querySelector('span');
-        const selectedText = catDropdown.querySelector('.dropdown-selected-text');
-        if (selectedText && textSpan) selectedText.textContent = textSpan.textContent.trim();
+        if (textSpan) matchedText = textSpan.textContent.trim();
       } else {
         i.classList.remove('active');
       }
     });
-  }
+    const selectedText = dd.querySelector('.dropdown-selected-text');
+    if (selectedText) selectedText.textContent = matchedText;
+    const hidden = dd.querySelector('input[type="hidden"]');
+    if (hidden) hidden.value = activeVal || 'Semua';
+    dd.classList.toggle('is-filtered', Boolean(activeVal && activeVal !== 'Semua'));
+  };
+
+  syncCustomDropdown('dropdown-category', activeFilters.category, 'Semua Kategori');
+  syncCustomDropdown('dropdown-location', activeFilters.location, 'Semua Lokasi');
+  syncCustomDropdown('dropdown-jobtype', activeFilters.job_type, 'Semua Tipe');
+  syncCustomDropdown('dropdown-experience', activeFilters.experience, 'Semua Level');
 }
 
 function resetAllFilters() {
@@ -1740,6 +1819,7 @@ function resetAllFilters() {
   document.querySelectorAll('.job-tab-btn').forEach(b => b.classList.remove('active'));
   document.querySelector('.job-tab-btn[data-tab="all"]')?.classList.add('active');
 
+  syncSidebarInputs();
   renderPopularCategoriesByViews();
   applyFiltersAndRender();
 }
@@ -2223,6 +2303,7 @@ function renderActiveFilterChips() {
 window.removeFilterChip = function (idx) {
   if (window._chipActions && window._chipActions[idx]) {
     window._chipActions[idx]();
+    syncSidebarInputs();
     applyFiltersAndRender();
   }
 };
@@ -2597,124 +2678,134 @@ function renderJobs(jobs) {
         </div>
       `;
     }
-    const initial = job.company_name ? job.company_name.charAt(0).toUpperCase() : 'C';
-    const timeAgo = formatTimeAgo(job.created_at);
-    const urgencyBadge = calculateUrgencyBadge(job.deadline);
+    const publishedAgo = formatPublishRelative(job.created_at);
     const rawSalaryText = String(job.salary_display || '').trim();
     const showSalaryPill = Boolean(rawSalaryText && !/^(gaji\s*)?(kompetitif|negosiasi|negotiable|rahasia|-|n\/a|tidak\s*disebutkan)$/i.test(rawSalaryText));
     const isPriorityCard = idx < 4;
     const loadingAttr = isPriorityCard ? 'eager' : 'lazy';
     const fetchPriorityAttr = isPriorityCard ? ' fetchpriority="high"' : '';
 
-    // Clean official verified pill for users
-    const platformPill = '<span class="pill pill-platform pill-official"><i class="fa-solid fa-circle-check"></i> Rekrutmen Resmi</span>';
-
-    // Dynamic skill pills from category & job
-    const skillTags = generateSkillPills(job);
-    const safeTitle = (job.title || '').replace(/'/g, "\\'");
     const cardContacts = extractJobContacts(job);
-    const channelBadges = [];
-    if (cardContacts.email) {
-      channelBadges.push('<span class="pill pill-channel-email" title="Lamaran dikirim melalui Email HRD"><i class="fa-solid fa-envelope"></i> Via Email</span>');
-    }
-    if (cardContacts.website_url) {
-      channelBadges.push('<span class="pill pill-channel-web" title="Lamaran melalui Website / Link Resmi"><i class="fa-solid fa-globe"></i> Via Website</span>');
-    }
-    if (cardContacts.whatsapp) {
-      channelBadges.push('<span class="pill pill-channel-wa" title="Lamaran melalui WhatsApp HRD"><i class="fa-brands fa-whatsapp"></i> Via WhatsApp</span>');
-    }
-    const channelPillsHtml = channelBadges.join('');
+    const channelLabels = [];
+    if (cardContacts.website_url) channelLabels.push('Website');
+    if (cardContacts.email) channelLabels.push('Email');
+    if (cardContacts.whatsapp) channelLabels.push('WhatsApp');
+    const channelSummary = channelLabels.length > 0 ? `Lamar via ${channelLabels.join(' / ')}` : 'Rekrutmen Resmi';
+
+    const typeAndLevel = [
+      job.job_type || 'Full Time',
+      job.experience_level && !/^(semua|all|-)$/i.test(String(job.experience_level).trim()) ? job.experience_level : ''
+    ].filter(Boolean).join(' · ');
+
+    const cleanDeadline = job.deadline && !/^(-|secepatnya|asap)$/i.test(String(job.deadline).trim())
+      ? String(job.deadline).trim()
+      : '';
+
     const exactCreatedTitle = job.created_at
       ? `Diposting pada ${new Date(job.created_at).toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`
       : 'Tanggal posting';
 
     return `${closedDividerHtml}
-      <div class="job-card ${isLocked ? 'job-card-locked' : ''}" data-id="${job.id}" ${isLocked ? `onclick="openJobDetail(${job.id}, event)"` : ''}>
+      <article class="job-card ${isLocked ? 'job-card-locked' : ''}" data-id="${job.id}" ${isLocked ? `onclick="openJobDetail(${job.id}, event)"` : ''}>
 
-        <!-- Foto Sampul Kartu / Poster Preview with Lightbox trigger -->
+        <!-- Clean Unobstructed Poster Header (click to open fullscreen Poster Lightbox) -->
         <div class="job-poster-preview" ${isLocked ? `onclick="event.stopPropagation(); openJobDetail(${job.id}, event)"` : `onclick="openJobPosterById(${job.id})"`}>
-          <img class="poster-img-fade" src="${coverSrc}" alt="${escapeHtml(job.title)}" loading="${loadingAttr}"${fetchPriorityAttr} decoding="async" onload="window.markPosterLoaded && window.markPosterLoaded(this)" onerror="window.handlePublicPosterError && window.handlePublicPosterError(this, ${job.id});">
+          <img class="poster-img-fade" src="${coverSrc}" alt="Poster lowongan ${escapeHtml(job.title)} di ${escapeHtml(job.company_name || 'perusahaan')}" width="480" height="300" loading="${loadingAttr}"${fetchPriorityAttr} decoding="async" onload="window.markPosterLoaded && window.markPosterLoaded(this)" onerror="window.handlePublicPosterError && window.handlePublicPosterError(this, ${job.id});">
           ${isLocked ? `
-            <div class="badge-locked-overlay"><i class="fa-solid fa-lock"></i> TERKUNCI · EXPIRED</div>
-            <div class="closed-stamp-center"><span><i class="fa-solid fa-lock"></i> EXPIRED</span></div>
+            <div class="closed-stamp-center"><span><i class="fa-solid fa-lock" aria-hidden="true"></i> EXPIRED</span></div>
           ` : ''}
-          ${job.is_featured && !isLocked ? '<div class="badge-featured"><i class="fa-solid fa-star"></i> Unggulan</div>' : ''}
-          ${hasFlyers && !isLocked ? `<div class="badge-card-flyer"><i class="fa-regular fa-image"></i> ${flyerList.length > 1 ? flyerList.length + ' Poster' : 'Poster Loker'}</div>` : ''}
-          <div class="badge-category">${escapeHtml(job.category)}</div>
-          ${isLocked ? '' : `
-            <div class="poster-overlay">
-              <span class="poster-badge-btn"><i class="fa-solid fa-expand"></i> ${hasFlyers ? 'Lihat Poster (' + flyerList.length + ')' : 'Lihat Poster'}</span>
-            </div>
-          `}
         </div>
 
         <div class="job-card-body">
-          <div class="company-row">
-            <div class="company-avatar">${initial}</div>
-            <div class="company-meta">
-              <div class="company-name">${escapeHtml(job.company_name)}</div>
-              <div class="job-location job-location-chip" title="Lokasi Penempatan: ${escapeHtml(job.location || 'Indonesia')}">
-                <svg class="pro-ico pro-ico-xs" aria-hidden="true"><use href="#ico-pin"/></svg>
-                <span>${escapeHtml(job.location || 'Indonesia')}</span>
+          <div class="job-card-meta-bar">
+            <div class="job-card-meta-left">
+              ${isLocked ? `
+                <span class="job-status-pill job-status-expired"><i class="fa-solid fa-lock" aria-hidden="true"></i> Expired</span>
+              ` : `
+                <span class="job-status-pill ${job.is_featured ? 'job-status-featured' : 'job-status-open'}">
+                  ${job.is_featured ? '<i class="fa-solid fa-star" aria-hidden="true"></i> Unggulan' : 'Dibuka'}
+                </span>
+              `}
+              ${hasFlyers && !isLocked
+                ? `<button type="button" class="job-poster-chip" onclick="event.stopPropagation(); openJobPosterById(${job.id})" title="Buka poster rekrutmen penuh"><i class="fa-regular fa-image" aria-hidden="true"></i> ${flyerList.length > 1 ? flyerList.length + ' Poster' : 'Poster'}</button>`
+                : ''
+              }
+            </div>
+            <span class="job-published-ago" title="${escapeHtml(exactCreatedTitle)}">
+              <i class="fa-regular fa-clock" aria-hidden="true"></i>
+              <span>${escapeHtml(publishedAgo)}</span>
+            </span>
+          </div>
+
+          <div class="job-card-heading">
+            <h3 class="job-title">
+              <button type="button" class="job-title-btn" onclick="event.stopPropagation(); openJobDetail(${job.id}, event)" title="${isLocked ? 'Lihat keterangan lowongan (Status: Expired)' : 'Lihat detail lowongan lengkap'}">
+                ${escapeHtml(job.title)}
+              </button>
+            </h3>
+            <div class="job-item-company">${escapeHtml(job.company_name || 'Perusahaan Resmi')}</div>
+          </div>
+
+          <!-- Structured Detail Rows (Clean Scannable Hierarchy) -->
+          <div class="job-detail-list">
+            <div class="job-detail-row" title="Penempatan: ${escapeHtml(job.location || 'Indonesia')}">
+              <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
+              <span>${escapeHtml(job.location || 'Indonesia')}</span>
+            </div>
+            <div class="job-detail-row">
+              <i class="fa-solid fa-briefcase" aria-hidden="true"></i>
+              <span>${escapeHtml(typeAndLevel)}</span>
+            </div>
+            ${showSalaryPill ? `
+              <div class="job-detail-row job-detail-salary">
+                <i class="fa-solid fa-wallet" aria-hidden="true"></i>
+                <span>${escapeHtml(rawSalaryText)}</span>
               </div>
+            ` : `
+              <div class="job-detail-row">
+                <i class="fa-solid fa-layer-group" aria-hidden="true"></i>
+                <span>${escapeHtml(job.category || 'Operasional')}</span>
+              </div>
+            `}
+            <div class="job-detail-row">
+              <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
+              <span>${isLocked ? 'Pendaftaran ditutup' : (cleanDeadline ? 'Batas: ' + escapeHtml(cleanDeadline) + ' · ' + escapeHtml(channelSummary) : escapeHtml(channelSummary))}</span>
             </div>
           </div>
 
-          <h3 class="job-title" onclick="event.stopPropagation(); openJobDetail(${job.id}, event)" title="${isLocked ? 'Klik untuk melihat keterangan lowongan (Status: Expired)' : 'Klik untuk rincian lengkap'}">${escapeHtml(job.title)}</h3>
-
-          <div class="job-badges">
-            ${isLocked ? '<span class="pill pill-expired"><i class="fa-solid fa-lock"></i> EXPIRED · Terkunci</span>' : platformPill}
-            <span class="pill pill-type"><i class="fa-regular fa-clock"></i> ${escapeHtml(job.job_type)}</span>
-            ${showSalaryPill ? `<span class="pill pill-salary"><i class="fa-solid fa-money-bill-wave"></i> ${escapeHtml(rawSalaryText)}</span>` : ''}
-            ${isLocked ? '' : channelPillsHtml}
-            ${isLocked ? '' : urgencyBadge}
-          </div>
-
-          <!-- CV Match Score Badge (if active) -->
+          <!-- CV Match Score Badge (only when user runs CV Matcher) -->
           ${job._matchScore && !isLocked ? `
-            <div style="margin-top: 6px;">
-              <span class="cv-match-badge"><i class="fa-solid fa-wand-magic-sparkles"></i> Kecocokan CV: ${job._matchScore}%</span>
+            <div class="job-cv-match-wrap">
+              <span class="cv-match-badge"><i class="fa-solid fa-check-double" aria-hidden="true"></i> Kecocokan CV: ${job._matchScore}%</span>
               ${job._matchedSkills && job._matchedSkills.length > 0 ? `
                 <div class="matched-skills-chips">
-                  <span class="matched-skills-label">Skill Terdeteksi:</span>
-                  ${job._matchedSkills.map(s => `<span class="matched-skill-tag"><i class="fa-solid fa-check"></i> ${escapeHtml(s)}</span>`).join('')}
+                  ${job._matchedSkills.map(s => `<span class="matched-skill-tag">${escapeHtml(s)}</span>`).join('')}
                 </div>
               ` : ''}
             </div>
           ` : ''}
 
-          <!-- Skill Chips -->
-          <div class="card-skills-list">
-            ${skillTags.map(tag => isLocked
-              ? `<span class="skill-tag-pill skill-tag-disabled">#${escapeHtml(tag)}</span>`
-              : `<span class="skill-tag-pill" onclick="searchBySkill(event, '${escapeHtml(tag)}')">#${escapeHtml(tag)}</span>`
-            ).join('')}
-          </div>
-
-          <p class="job-excerpt">${escapeHtml(job.description)}</p>
-
           <div class="job-card-footer">
-            <span class="posted-time" title="${escapeHtml(exactCreatedTitle)}"><i class="fa-regular fa-calendar"></i> ${timeAgo}</span>
-            <div class="card-actions" style="width: ${isLocked ? '100%' : 'auto'};">
+            <div class="card-actions ${isLocked ? 'card-actions-locked' : ''}">
               ${isLocked ? `
                 <button type="button" class="btn-locked-open" onclick="event.stopPropagation(); openJobDetail(${job.id}, event)" title="Lowongan ini sudah EXPIRED (dikunci). Klik untuk melihat info detailnya.">
-                  <i class="fa-solid fa-lock"></i> <span>Terkunci · Lihat Info</span>
+                  <i class="fa-solid fa-lock" aria-hidden="true"></i> <span>Terkunci · Lihat Info</span>
                 </button>
               ` : `
                 <button type="button" class="btn btn-outline btn-sm btn-share-card" onclick="openJobShareModal(${job.id}, event)" title="Bagikan lowongan lengkap + poster ke WhatsApp" aria-label="Bagikan lowongan ${escapeHtml(job.title)}">
-                  <i class="fa-solid fa-share-nodes"></i>
+                  <i class="fa-solid fa-share-nodes" aria-hidden="true"></i>
                 </button>
                 <button type="button" class="btn btn-outline btn-sm btn-detail-job" onclick="openJobDetail(${job.id}, event)" title="Lihat kualifikasi & deskripsi lengkap">
-                  <i class="fa-regular fa-eye"></i> <span>Detail</span>
+                  <span>Detail</span>
                 </button>
                 <button type="button" class="btn btn-primary btn-sm btn-apply-direct" onclick="directApplyJob(${job.id}, event)" title="Buka langsung tautan pendaftaran resmi ${escapeHtml(job.company_name)}">
-                  <i class="fa-solid fa-arrow-up-right-from-square"></i> <span>Lamar Langsung</span>
+                  <span>Lamar Langsung</span>
                 </button>
               `}
             </div>
           </div>
         </div>
-      </div>
+      </article>
     `;
   }).join('');
 
@@ -2737,6 +2828,148 @@ function renderJobs(jobs) {
       window.markPosterLoaded(img);
     }
   });
+  if (typeof observePortalMotionElements === 'function') {
+    observePortalMotionElements(container.querySelectorAll('.job-card'), 'job');
+  }
+}
+
+// Refresh-Only Left-to-Right Fade-In & Interactive Hero Typewriter
+let _khCatIntroDoneAt = 0;
+let _khJobIntroDoneAt = 0;
+const _khPageBootAt = Date.now();
+
+function observePortalMotionElements(nodeList, kind = 'job') {
+  if (!nodeList || !nodeList.length) return;
+  const elapsed = Date.now() - _khPageBootAt;
+
+  if (kind === 'category') {
+    if (_khCatIntroDoneAt > 0 && elapsed > 1800) return;
+    _khCatIntroDoneAt = Date.now();
+    Array.from(nodeList).forEach((el, idx) => {
+      el.style.setProperty('--reveal-delay', `${Math.min(idx, 6) * 65}ms`);
+      el.classList.add('kh-intro-once');
+    });
+    return;
+  }
+
+  if (kind === 'job') {
+    // Allow initial cache + bootstrap paint within first 1.8s on refresh; never re-animate on later scroll/filter
+    if (_khJobIntroDoneAt > 0 && elapsed > 1800) return;
+    _khJobIntroDoneAt = Date.now();
+    Array.from(nodeList).forEach((el, idx) => {
+      if (idx < 9) {
+        el.style.setProperty('--card-delay', `${(idx % 3) * 110 + Math.floor(idx / 3) * 150}ms`);
+        el.classList.add('kh-intro-once');
+      }
+    });
+  }
+}
+
+function startHeroTypewriter() {
+  const phraseEl = document.getElementById('hero-typing-phrase');
+  if (!phraseEl || phraseEl._twStarted) return;
+  phraseEl._twStarted = true;
+
+  const caretEl = document.getElementById('hero-type-caret');
+  const toggleBtn = document.getElementById('btn-hero-type-toggle');
+
+  const phrases = [
+    'Langsung ke Perekrut',
+    'Poster Resmi Terverifikasi',
+    'Cepat Tanpa Registrasi',
+    'Update Loker Setiap Hari'
+  ];
+
+  let phraseIdx = 0;
+  let charIdx = 0;
+  let isDeleting = false;
+  let isPaused = false;
+  let timerId = null;
+
+  function scheduleNext(ms) {
+    clearTimeout(timerId);
+    if (isPaused) return;
+    timerId = setTimeout(tick, ms);
+  }
+
+  function tick() {
+    if (isPaused) return;
+    const current = phrases[phraseIdx];
+    if (!isDeleting) {
+      charIdx += 1;
+      phraseEl.textContent = current.slice(0, charIdx);
+      if (charIdx >= current.length) {
+        isDeleting = true;
+        scheduleNext(2100);
+      } else {
+        scheduleNext(52);
+      }
+    } else {
+      charIdx -= 1;
+      phraseEl.textContent = current.slice(0, Math.max(0, charIdx));
+      if (charIdx <= 0) {
+        isDeleting = false;
+        phraseIdx = (phraseIdx + 1) % phrases.length;
+        scheduleNext(260);
+      } else {
+        scheduleNext(28);
+      }
+    }
+  }
+
+  // Interactive click on phrase: immediately advance to next phrase
+  phraseEl.title = 'Klik untuk ganti kalimat berikutnya';
+  phraseEl.addEventListener('click', () => {
+    phraseIdx = (phraseIdx + 1) % phrases.length;
+    charIdx = 0;
+    isDeleting = false;
+    phraseEl.textContent = '';
+    if (isPaused) {
+      phraseEl.textContent = phrases[phraseIdx];
+    } else {
+      scheduleNext(60);
+    }
+  });
+
+  // Pause / Play toggle button (accessible R-39 control)
+  if (toggleBtn) {
+    toggleBtn.addEventListener('click', () => {
+      isPaused = !isPaused;
+      toggleBtn.setAttribute('aria-pressed', String(isPaused));
+      toggleBtn.setAttribute('aria-label', isPaused ? 'Lanjutkan animasi teks judul' : 'Jeda animasi teks judul');
+      toggleBtn.innerHTML = isPaused
+        ? '<i class="fa-solid fa-play" aria-hidden="true"></i>'
+        : '<i class="fa-solid fa-pause" aria-hidden="true"></i>';
+      if (caretEl) caretEl.classList.toggle('is-paused', isPaused);
+      if (isPaused) {
+        clearTimeout(timerId);
+        phraseEl.textContent = phrases[phraseIdx];
+        charIdx = phrases[phraseIdx].length;
+        isDeleting = true;
+      } else {
+        scheduleNext(450);
+      }
+    });
+  }
+
+  // Pause when browser tab is hidden to save CPU/battery
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      clearTimeout(timerId);
+    } else if (!isPaused) {
+      scheduleNext(350);
+    }
+  });
+
+  // Start typing smoothly right after Hero Wipe-In begins
+  phraseEl.textContent = '';
+  scheduleNext(320);
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', startHeroTypewriter);
+} else {
+  startHeroTypewriter();
 }
 
 // Generate skill pills based on job properties
@@ -3332,6 +3565,10 @@ async function openJobDetail(jobId, clickEvent = null) {
               <div class="desc-meta-chip">
                 <i class="fa-solid fa-location-dot"></i>
                 <span><strong>Penempatan:</strong> ${escapeHtml(job.location || 'Indonesia')}</span>
+              </div>
+              <div class="desc-meta-chip" title="${job.created_at ? 'Dipublish pada ' + escapeHtml(new Date(job.created_at).toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })) : ''}">
+                <i class="fa-regular fa-clock"></i>
+                <span><strong>Dipublish:</strong> ${escapeHtml(formatPublishRelative(job.created_at))}</span>
               </div>
             </div>
             <div class="desc-body-box">
@@ -4658,6 +4895,29 @@ function copyJobLink(id) {
   } else {
     window.prompt('Salin tautan lowongan ini:', url);
   }
+}
+
+function formatPublishRelative(dateString) {
+  if (!dateString) return 'Baru saja';
+  const now = new Date();
+  const date = new Date(dateString);
+  if (isNaN(date.getTime())) return 'Baru saja';
+
+  const diffInSec = Math.max(0, Math.floor((now - date) / 1000));
+  if (diffInSec < 60) return 'Baru saja';
+  const diffInMin = Math.floor(diffInSec / 60);
+  if (diffInMin < 60) return `${diffInMin} menit lalu`;
+  const diffInHour = Math.floor(diffInSec / 3600);
+  if (diffInHour < 24) return `${diffInHour} jam lalu`;
+  const diffInDays = Math.floor(diffInHour / 24);
+  if (diffInDays === 1) return '1 hari lalu';
+  if (diffInDays < 7) return `${diffInDays} hari lalu`;
+  if (diffInDays < 30) return `${Math.floor(diffInDays / 7)} minggu lalu`;
+  return date.toLocaleDateString('id-ID', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric'
+  });
 }
 
 function formatTimeAgo(dateString) {

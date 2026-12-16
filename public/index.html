@@ -17,99 +17,22 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
     rel="stylesheet">
-  <link rel="preload" href="./vendor/fontawesome/css/all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'">
-  <noscript><link rel="stylesheet" href="./vendor/fontawesome/css/all.min.css"></noscript>
+  <link rel="preload" href="./vendor/fontawesome/css/all.min.css" as="style"
+    onload="this.onload=null;this.rel='stylesheet'">
+  <noscript>
+    <link rel="stylesheet" href="./vendor/fontawesome/css/all.min.css">
+  </noscript>
 
-  <link rel="stylesheet" href="./css/style.css?v=20261130_02">
-  <link rel="stylesheet" href="./css/style.css?v=20261211_01">
+  <link rel="stylesheet" href="./css/style.css?v=20261216_01">
+  <link rel="stylesheet" href="./css/clean-portal.css?v=20261216_08">
   <!-- Start Single Consolidated Bootstrap Prefetch Immediately at t=0ms (1 Worker Request instead of 4, ETag/304 cached) -->
   <script>window.__initialBootstrapPrefetch = fetch('/api/bootstrap').then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });</script>
   <!-- Supabase JS Client (Self-Hosted Local Vendor Asset) -->
   <script src="./vendor/supabase/supabase.min.js" defer></script>
 </head>
 
-<body>
-  <!-- LUXURY EDITORIAL AURORA, SILK RIBBON & FROSTED GLASS BACKGROUND -->
-  <div class="kh-bg-ornaments" aria-hidden="true">
-    <!-- 1. Luminous Breathing Aurora Mesh Clouds -->
-    <div class="kh-aurora-cloud cloud-1"></div>
-    <div class="kh-aurora-cloud cloud-2"></div>
-    <div class="kh-aurora-cloud cloud-3"></div>
-    <div class="kh-bg-light-beam"></div>
-
-    <!-- 2. Fine Architectural Grid + Dot Matrix -->
-    <div class="kh-bg-arch-grid"></div>
-    <div class="kh-bg-dot-grid"></div>
-
-    <!-- 3. Flowing Translucent Silk Ribbon Waves (Top & Bottom) -->
-    <svg class="kh-bg-wave wave-top" viewBox="0 0 1440 480" fill="none" preserveAspectRatio="none">
-      <path d="M-60 95C210 210 470 20 790 145C1080 258 1265 95 1500 185V-20H-60V95Z" fill="url(#khSilkTopFill1)" />
-      <path d="M-60 195C230 80 510 295 835 165C1105 58 1280 235 1500 120V-20H-60V195Z" fill="url(#khSilkTopFill2)" />
-      <path d="M-40 190C190 90 420 280 710 180C980 85 1190 230 1480 110" stroke="url(#khWaveStroke1)" stroke-width="1.8"
-        opacity="0.68" />
-      <path d="M-40 245C240 130 510 315 800 205C1080 100 1240 265 1480 155" stroke="url(#khWaveStroke1)"
-        stroke-width="1.3" stroke-dasharray="6 8" opacity="0.52" />
-      <defs>
-        <linearGradient id="khSilkTopFill1" x1="0" y1="0" x2="1440" y2="260" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#2563eb" stop-opacity="0.11" />
-          <stop offset="50%" stop-color="#6366f1" stop-opacity="0.09" />
-          <stop offset="100%" stop-color="#06b6d4" stop-opacity="0.12" />
-        </linearGradient>
-        <linearGradient id="khSilkTopFill2" x1="1440" y1="0" x2="0" y2="280" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#06b6d4" stop-opacity="0.09" />
-          <stop offset="52%" stop-color="#3b82f6" stop-opacity="0.06" />
-          <stop offset="100%" stop-color="#8b5cf6" stop-opacity="0.09" />
-        </linearGradient>
-        <linearGradient id="khWaveStroke1" x1="0" y1="0" x2="1440" y2="0" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#2563eb" stop-opacity="0.14" />
-          <stop offset="48%" stop-color="#4f46e5" stop-opacity="0.6" />
-          <stop offset="100%" stop-color="#06b6d4" stop-opacity="0.2" />
-        </linearGradient>
-      </defs>
-    </svg>
-
-    <svg class="kh-bg-wave wave-bottom" viewBox="0 0 1440 380" fill="none" preserveAspectRatio="none">
-      <path d="M-60 275C240 150 535 335 860 210C1145 100 1310 250 1500 165V390H-60V275Z" fill="url(#khSilkBotFill)" />
-      <path d="M-40 255C260 155 520 325 820 215C1090 115 1260 265 1480 170" stroke="url(#khWaveStroke2)"
-        stroke-width="1.6" opacity="0.58" />
-      <path d="M-40 308C310 215 620 355 930 250C1180 165 1310 295 1480 225" stroke="url(#khWaveStroke2)"
-        stroke-width="1.25" stroke-dasharray="5 9" opacity="0.48" />
-      <defs>
-        <linearGradient id="khSilkBotFill" x1="0" y1="120" x2="1440" y2="380" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#06b6d4" stop-opacity="0.1" />
-          <stop offset="50%" stop-color="#2563eb" stop-opacity="0.12" />
-          <stop offset="100%" stop-color="#6366f1" stop-opacity="0.09" />
-        </linearGradient>
-        <linearGradient id="khWaveStroke2" x1="0" y1="0" x2="1440" y2="0" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#06b6d4" stop-opacity="0.18" />
-          <stop offset="50%" stop-color="#2563eb" stop-opacity="0.55" />
-          <stop offset="100%" stop-color="#6366f1" stop-opacity="0.18" />
-        </linearGradient>
-      </defs>
-    </svg>
-
-    <!-- 4. Orbital Halos with Glowing Satellite Nodes -->
-    <span class="kh-geo-ring ring-1"><i class="kh-orbit-dot"></i></span>
-    <span class="kh-geo-ring ring-2"><i class="kh-orbit-dot"></i></span>
-
-    <!-- 5. Floating Frosted Glass Geometric Prisms -->
-    <span class="kh-glass-prism prism-1"></span>
-    <span class="kh-glass-prism prism-2"></span>
-    <span class="kh-glass-prism prism-3"></span>
-    <span class="kh-geo-diamond diamond-1"></span>
-    <span class="kh-geo-diamond diamond-2"></span>
-
-    <!-- 6. Soft Twinkling Light Nodes -->
-    <span class="kh-spark-node spark-1"></span>
-    <span class="kh-spark-node spark-2"></span>
-    <span class="kh-spark-node spark-3"></span>
-    <span class="kh-spark-node spark-4"></span>
-    <span class="kh-geo-plus plus-1">+</span>
-    <span class="kh-geo-plus plus-2">+</span>
-    <span class="kh-geo-plus plus-3">+</span>
-  </div>
-
-  <!-- UNIFIED FLATICON-STYLE DUOTONE SVG ICON PACK (100% COHESIVE BRAND PALETTE) -->
+<body class="kh-clean-portal">
+  <!-- UNIFIED SVG ICON SPRITE -->
   <svg class="kh-icon-sprite" aria-hidden="true" focusable="false">
     <defs>
       <linearGradient id="khGradMain" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -264,70 +187,81 @@
         <a href="https://daysheet.id" target="_blank" rel="noopener noreferrer" class="daysheet-top-credit"
           title="Powered by Daysheet.id">
           <span class="daysheet-by">by</span>
-          <img src="./uploads/daysheet_logo.png" alt="Daysheet.id" class="daysheet-top-logo">
+          <img src="./uploads/daysheet_logo.png" alt="Daysheet.id" width="66" height="21" class="daysheet-top-logo">
         </a>
       </div>
 
-      <ul class="nav-links">
-        <li><a href="#lowongan" class="nav-link active">Lowongan Kerja</a></li>
-        <li><a href="cek-cv.html" class="nav-link" style="color: var(--primary); font-weight: 700;"><i
-              class="fa-solid fa-wand-magic-sparkles"></i> Cek CV AI</a></li>
-        <li><a href="#kategori-section" class="nav-link">Kategori Populer</a></li>
-        <li><a href="#panduan-pelamar" class="nav-link">Panduan Pelamar</a></li>
-      </ul>
+      <nav aria-label="Navigasi Utama">
+        <ul class="nav-links">
+          <li><a href="#lowongan" class="nav-link active">Lowongan Kerja</a></li>
+          <li><a href="#kategori-section-wrap" class="nav-link">Kategori Populer</a></li>
+          <li><a href="#panduan-pelamar" class="nav-link">Panduan Pelamar</a></li>
+        </ul>
+      </nav>
 
       <div class="nav-actions">
-        <a href="cek-cv.html" class="btn btn-primary btn-sm" id="nav-btn-cv"
-          style="display: inline-flex; align-items: center; gap: 6px; font-weight: 700;">
-          <i class="fa-solid fa-wand-magic-sparkles"></i> Cek CV AI
+        <a href="cek-cv.html" class="btn btn-primary btn-sm nav-cv-cta" id="nav-btn-cv">
+          <i class="fa-regular fa-file-lines" aria-hidden="true"></i>
+          <span>Cek CV ATS</span>
         </a>
-        <!-- Theme Toggle -->
-        <button type="button" class="btn-icon" id="theme-toggle-btn" title="Ganti Mode Gelap / Terang">
-          <i class="fa-solid fa-moon"></i>
+        <button type="button" class="btn-icon" id="theme-toggle-btn" title="Ganti Mode Gelap / Terang"
+          aria-label="Ganti tema gelap atau terang">
+          <i class="fa-solid fa-moon" aria-hidden="true"></i>
         </button>
       </div>
     </div>
   </header>
 
-  <!-- HERO SECTION -->
+  <!-- HERO SECTION (EDITORIAL PHOTO BACKGROUND + LEFT-ALIGNED SEARCH) -->
   <section class="hero">
-    <div class="hero-ambient-orbs" aria-hidden="true">
-      <span class="hero-orb orb-a"></span>
-      <span class="hero-orb orb-b"></span>
-      <span class="hero-orb orb-c"></span>
+    <div class="hero-photo-backdrop" aria-hidden="true">
+      <img src="/uploads/hero-jobseekers-bg.jpg?v=20261216_05" alt="" width="1600" height="900" fetchpriority="high"
+        decoding="async" class="hero-photo-img">
+      <div class="hero-photo-scrim"></div>
     </div>
     <div class="container hero-content">
-      <h1 class="hero-title">
-        Temukan Poster &amp; Info Karir <br>
-        <span class="text-gradient">Cepat, Transparan, Langsung ke Perekrut</span>
-      </h1>
-      <p class="hero-desc">
-        Akses ratusan poster rekrutmen resmi dari berbagai perusahaan. Periksa deskripsi posisi, lokasi penempatan,
-        unduh flyer pengumuman,
-        dan hubungi kontak HRD resmi secara langsung.
-      </p>
+      <div class="hero-copy-block">
+        <h1 class="hero-title">
+          Temukan Lowongan Kerja Resmi
+          <span class="hero-title-accent-row">
+            <span class="hero-title-accent" id="hero-typing-phrase" aria-live="polite">Langsung ke Perekrut</span><span
+              class="hero-type-caret" id="hero-type-caret" aria-hidden="true"></span>
+            <button type="button" class="hero-type-toggle" id="btn-hero-type-toggle"
+              title="Jeda atau lanjutkan animasi teks" aria-label="Jeda animasi teks judul" aria-pressed="false">
+              <i class="fa-solid fa-pause" aria-hidden="true"></i>
+            </button>
+          </span>
+        </h1>
+        <p class="hero-desc">
+          Telusuri poster rekrutmen terverifikasi, cek penempatan serta kualifikasi lengkap, dan hubungi kontak HRD
+          resmi tanpa registrasi akun.
+        </p>
+      </div>
 
-      <!-- SEARCH BAR WITH CUSTOM DROPDOWNS -->
-      <div class="search-wrapper">
-        <div class="search-field" style="flex: 2;">
+      <!-- FLOATING WHITE SEARCH CARD -->
+      <div class="search-wrapper" role="search" aria-label="Pencarian Lowongan Kerja">
+        <div class="search-field search-field-keyword">
+          <label for="search-input" class="sr-only">Cari posisi atau perusahaan</label>
           <div class="search-field-input-wrapper">
-            <i class="fa-solid fa-magnifying-glass"></i>
-            <input type="text" id="search-input" placeholder="Cari posisi pekerjaan, keahlian, atau nama perusahaan..."
+            <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+            <input type="text" id="search-input" placeholder="Cari posisi, keahlian, atau nama perusahaan..."
               autocomplete="off">
-            <button type="button" class="search-clear-btn" id="btn-clear-search" title="Hapus pencarian">
-              <i class="fa-solid fa-xmark"></i>
+            <button type="button" class="search-clear-btn" id="btn-clear-search" title="Hapus pencarian"
+              aria-label="Hapus kata kunci pencarian">
+              <i class="fa-solid fa-xmark" aria-hidden="true"></i>
             </button>
           </div>
         </div>
-        <div class="search-divider"></div>
-        <div class="search-field" style="flex: 1.4; min-width: 225px;">
+        <div class="search-divider" aria-hidden="true"></div>
+        <div class="search-field search-field-cat">
           <div class="custom-dropdown" id="dropdown-category">
-            <button type="button" class="dropdown-trigger" id="dropdown-category-btn">
+            <button type="button" class="dropdown-trigger" id="dropdown-category-btn"
+              aria-label="Pilih kategori pekerjaan">
               <div class="dropdown-trigger-content">
-                <i class="fa-solid fa-layer-group dropdown-trigger-icon"></i>
+                <i class="fa-solid fa-layer-group dropdown-trigger-icon" aria-hidden="true"></i>
                 <span class="dropdown-selected-text" id="selected-category-text">Semua Kategori</span>
               </div>
-              <i class="fa-solid fa-chevron-down dropdown-chevron"></i>
+              <i class="fa-solid fa-chevron-down dropdown-chevron" aria-hidden="true"></i>
             </button>
             <div class="dropdown-menu" id="dropdown-category-menu">
               <div class="dropdown-item active" data-value="Semua">
@@ -365,15 +299,16 @@
             <input type="hidden" id="search-category" value="Semua">
           </div>
         </div>
-        <div class="search-divider"></div>
-        <div class="search-field" style="flex: 1.1; min-width: 185px;">
+        <div class="search-divider" aria-hidden="true"></div>
+        <div class="search-field search-field-loc">
           <div class="custom-dropdown" id="dropdown-location">
-            <button type="button" class="dropdown-trigger" id="dropdown-location-btn">
+            <button type="button" class="dropdown-trigger" id="dropdown-location-btn"
+              aria-label="Pilih lokasi penempatan">
               <div class="dropdown-trigger-content">
-                <i class="fa-solid fa-location-dot dropdown-trigger-icon"></i>
+                <i class="fa-solid fa-location-dot dropdown-trigger-icon" aria-hidden="true"></i>
                 <span class="dropdown-selected-text" id="selected-location-text">Semua Lokasi</span>
               </div>
-              <i class="fa-solid fa-chevron-down dropdown-chevron"></i>
+              <i class="fa-solid fa-chevron-down dropdown-chevron" aria-hidden="true"></i>
             </button>
             <div class="dropdown-menu" id="dropdown-location-menu">
               <div class="dropdown-item active" data-value="Semua">
@@ -409,65 +344,43 @@
           </div>
         </div>
         <button type="button" class="btn btn-primary" id="search-btn">
-          <i class="fa-solid fa-magnifying-glass"></i> Cari Lowongan
+          <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+          <span>Cari Lowongan</span>
         </button>
       </div>
+    </div>
+  </section>
 
-      <!-- TRENDING POPULAR CATEGORIES BY VIEWS -->
-      <div class="trending-keywords" id="kategori-section">
-        <span class="trending-label"><svg class="pro-ico pro-ico-sm" aria-hidden="true">
-            <use href="#ico-flame" />
-          </svg> Kategori Terpopuler:</span>
-        <button type="button" class="chip-keyword active" id="btn-search-all-cat" data-category="Semua"
+  <!-- CATEGORY QUICK-BROWSE STRIP (CLEAN HORIZONTAL CARDS) -->
+  <section class="category-strip-section" id="kategori-section-wrap" aria-label="Kategori Lowongan Populer">
+    <div class="container">
+      <div class="section-header-row">
+        <div>
+          <h2 class="section-heading">Jelajahi Berdasarkan Kategori</h2>
+          <p class="section-subheading">Pilih bidang pekerjaan untuk menyaring daftar lowongan aktif secara langsung.
+          </p>
+        </div>
+        <div class="category-scroll-nav" aria-label="Navigasi gulir kategori">
+          <button type="button" class="cat-nav-btn" onclick="scrollCategoryStrip(-1)" title="Geser kiri"
+            aria-label="Geser daftar kategori ke kiri">
+            <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
+          </button>
+          <button type="button" class="cat-nav-btn" onclick="scrollCategoryStrip(1)" title="Geser kanan"
+            aria-label="Geser daftar kategori ke kanan">
+            <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+          </button>
+        </div>
+      </div>
+      <div class="category-scroll-wrapper" id="kategori-section">
+        <button type="button" class="chip-keyword category-card active" id="btn-search-all-cat" data-category="Semua"
           title="Tampilkan Semua Kategori">
-          <svg class="pro-ico pro-ico-xs" aria-hidden="true">
-            <use href="#ico-layers" />
-          </svg> Semua Kategori
+          <span class="category-icon-box" aria-hidden="true"><i class="fa-solid fa-layer-group"></i></span>
+          <span class="category-card-meta">
+            <span class="category-title">Semua Kategori</span>
+            <span class="category-link-text">Lihat seluruh posisi</span>
+          </span>
         </button>
       </div>
-
-      <!-- STATS RIBBON -->
-      <div class="stats-ribbon">
-        <div class="stat-item">
-          <div class="stat-icon unified"><svg class="pro-ico pro-ico-lg" aria-hidden="true">
-              <use href="#ico-poster" />
-            </svg></div>
-          <div>
-            <div class="stat-number">100%</div>
-            <div class="stat-text">Poster Rekrutmen Resmi</div>
-          </div>
-        </div>
-        <div class="stat-item">
-          <div class="stat-icon unified"><svg class="pro-ico pro-ico-lg" aria-hidden="true">
-              <use href="#ico-shield-check" />
-            </svg></div>
-          <div>
-            <div class="stat-number">Aman</div>
-            <div class="stat-text">Tanpa Registrasi Akun</div>
-          </div>
-        </div>
-        <div class="stat-item">
-          <div class="stat-icon unified"><svg class="pro-ico pro-ico-lg" aria-hidden="true">
-              <use href="#ico-verified-badge" />
-            </svg></div>
-          <div>
-            <div class="stat-number">Terverifikasi</div>
-            <div class="stat-text">Kontak Langsung Perekrut</div>
-          </div>
-        </div>
-        <div class="stat-item">
-          <div class="stat-icon unified"><svg class="pro-ico pro-ico-lg" aria-hidden="true">
-              <use href="#ico-bolt-chat" />
-            </svg></div>
-          <div>
-            <div class="stat-number">Respons Cepat</div>
-            <div class="stat-text">Terhubung via WA &amp; Email</div>
-          </div>
-        </div>
-      </div>
-
-
-
     </div>
   </section>
 
@@ -501,162 +414,18 @@
 
       <!-- ACTIVE FILTERS BAR -->
       <div class="active-filters-bar" id="active-filters-bar">
-        <span class="active-filter-title"><i class="fa-solid fa-filter"></i> Filter Aktif:</span>
+        <span class="active-filter-title"><i class="fa-solid fa-filter" aria-hidden="true"></i> Filter Aktif:</span>
         <div id="active-filter-chips" style="display: flex; flex-wrap: wrap; gap: 6px;"></div>
         <button type="button" class="btn-clear-all-chips" id="btn-clear-all-chips">Reset Semua Filter</button>
       </div>
 
-      <!-- MOBILE FILTER TOGGLE BAR -->
-      <div class="mobile-filter-bar">
-        <button type="button" class="btn-mobile-filter-toggle" id="btn-toggle-filter-mobile"
-          aria-label="Buka Filter Lowongan">
-          <span class="mft-left">
-            <i class="fa-solid fa-sliders"></i>
-            <span>Filter & Kategori Lowongan</span>
-          </span>
-          <span class="mft-right">
-            <span class="mft-badge" id="mft-active-badge">Semua</span>
-            <i class="fa-solid fa-chevron-down mft-chevron" id="mft-chevron-icon"></i>
-          </span>
-        </button>
-      </div>
-
-      <div class="content-layout">
-
-        <!-- SIDEBAR FILTER -->
-        <aside class="filter-sidebar" id="filter-sidebar">
-          <div class="sidebar-header">
-            <span class="sidebar-title"><i class="fa-solid fa-sliders"></i> Filter Pencarian</span>
-            <button type="button" class="filter-reset" id="btn-reset-filter"><i class="fa-solid fa-rotate-left"></i>
-              Reset</button>
-          </div>
-
-
-
-
-          <!-- Filter: Kategori Bidang -->
-          <div class="filter-group">
-            <div class="filter-group-title">Kategori Bidang</div>
-            <div class="filter-options" id="sidebar-filter-categories">
-              <label class="filter-checkbox">
-                <input type="radio" name="filter_category" value="Semua" checked>
-                <span>Semua Kategori</span>
-              </label>
-            </div>
-          </div>
-
-          <!-- Filter: Tipe Pekerjaan -->
-          <div class="filter-group">
-            <div class="filter-group-title">Tipe Pekerjaan</div>
-            <div class="filter-options" id="sidebar-filter-job-types">
-              <label class="filter-checkbox">
-                <input type="radio" name="filter_type" value="Semua" checked>
-                <span>Semua Tipe</span>
-              </label>
-            </div>
-          </div>
-
-          <!-- Filter: Pengalaman Kerja -->
-          <div class="filter-group">
-            <div class="filter-group-title">Level Pengalaman</div>
-            <div class="filter-options" id="sidebar-filter-experience-levels">
-              <label class="filter-checkbox">
-                <input type="radio" name="filter_experience" value="Semua" checked>
-                <span>Semua Level</span>
-              </label>
-            </div>
-          </div>
-
-          <!-- Filter: Opsi Gaji -->
-          <div class="filter-group">
-            <div class="filter-group-title">Opsi Kisaran Gaji</div>
-            <div class="filter-options">
-              <label class="filter-checkbox">
-                <input type="checkbox" id="filter_has_salary">
-                <span style="font-weight: 600; color: var(--text-main);"><i class="fa-solid fa-money-bill-wave"
-                    style="color: var(--success);"></i> Cantumkan Kisaran Gaji</span>
-              </label>
-            </div>
-          </div>
-
-          <!-- Panduan Pelamar Box -->
-          <div id="panduan-pelamar" class="guide-box-pro">
-            <div class="guide-box-title">
-              <svg class="pro-ico pro-ico-md" aria-hidden="true">
-                <use href="#ico-bulb" />
-              </svg>
-              <span>Panduan Pelamar Kerja</span>
-            </div>
-            <ul class="guide-box-list">
-              <li><svg class="pro-ico pro-ico-xs" aria-hidden="true">
-                  <use href="#ico-check-circle" />
-                </svg><span>Periksa kualifikasi posisi, lokasi penempatan &amp; batas waktu.</span></li>
-              <li><svg class="pro-ico pro-ico-xs" aria-hidden="true">
-                  <use href="#ico-chat-dots" />
-                </svg><span>Gunakan <strong>Template Chat Lamaran</strong> resmi saat menghubungi HRD.</span></li>
-              <li><svg class="pro-ico pro-ico-xs" aria-hidden="true">
-                  <use href="#ico-doc-cv" />
-                </svg><span>Siapkan CV ATS &amp; Portofolio terbaru dalam format PDF.</span></li>
-              <li><svg class="pro-ico pro-ico-xs" aria-hidden="true">
-                  <use href="#ico-shield-check" />
-                </svg><span>Rekrutmen resmi <strong>100% gratis</strong> tanpa biaya apapun.</span></li>
-            </ul>
-          </div>
-
-          <!-- Mobile Apply Button -->
-          <div class="mobile-filter-apply-box">
-            <button type="button" class="btn btn-primary btn-apply-filter-mobile" id="btn-apply-filter-mobile"
-              style="width: 100%; margin-top: 18px; padding: 13px; font-weight: 700;">
-              <i class="fa-solid fa-check"></i> Terapkan Filter & Lihat Lowongan
-            </button>
-          </div>
-        </aside>
-
-        <!-- JOB LISTINGS FEED -->
+      <!-- FULL-WIDTH JOB LISTINGS (CLEAN MINIMAL HEADER) -->
+      <div class="content-layout content-layout-full">
         <div class="listings-area">
-          <div class="listings-topbar">
+          <div class="listings-topbar listings-topbar-clean">
             <div class="results-count">
-              <svg class="pro-ico pro-ico-md" aria-hidden="true">
-                <use href="#ico-sparkles" />
-              </svg>
-              Menampilkan <span id="results-count-num">0</span> Poster Lowongan
-            </div>
-
-            <div class="topbar-controls">
-              <div class="custom-dropdown sort-dropdown" id="dropdown-sort">
-                <button type="button" class="dropdown-trigger sort-trigger" id="dropdown-sort-btn">
-                  <div class="dropdown-trigger-content">
-                    <i class="fa-solid fa-arrow-down-wide-short dropdown-trigger-icon"></i>
-                    <span class="dropdown-selected-text" id="selected-sort-text">Terbaru Ditambahkan</span>
-                  </div>
-                  <i class="fa-solid fa-chevron-down dropdown-chevron"></i>
-                </button>
-                <div class="dropdown-menu sort-menu" id="dropdown-sort-menu">
-                  <div class="dropdown-item active" data-value="newest">
-                    <div class="dropdown-item-left"><i class="fa-regular fa-clock"></i><span>Terbaru Ditambahkan</span>
-                    </div>
-                    <i class="fa-solid fa-check dropdown-check"></i>
-                  </div>
-                  <div class="dropdown-item" data-value="views">
-                    <div class="dropdown-item-left"><i class="fa-solid fa-fire"></i><span>Paling Banyak Dilihat</span>
-                    </div>
-                    <i class="fa-solid fa-check dropdown-check"></i>
-                  </div>
-                  <div class="dropdown-item" data-value="featured">
-                    <div class="dropdown-item-left"><i class="fa-solid fa-star"></i><span>Rekomendasi Unggulan</span>
-                    </div>
-                    <i class="fa-solid fa-check dropdown-check"></i>
-                  </div>
-                </div>
-                <input type="hidden" id="sort-select" value="newest">
-              </div>
-
-              <div class="view-toggles">
-                <button type="button" class="view-btn active" id="view-grid-btn" title="Tampilan Kartu Grid"><i
-                    class="fa-solid fa-table-cells-large"></i></button>
-                <button type="button" class="view-btn" id="view-list-btn" title="Tampilan Daftar List"><i
-                    class="fa-solid fa-list"></i></button>
-              </div>
+              <i class="fa-solid fa-briefcase results-count-icon" aria-hidden="true"></i>
+              <span>Menampilkan <strong id="results-count-num">0</strong> Lowongan</span>
             </div>
           </div>
 
@@ -670,8 +439,60 @@
             style="display: none;">
             <!-- Rendered by JavaScript -->
           </nav>
-        </div>
 
+          <!-- CLEAN SOFT-BLUE CV ATS UTILITY BANNER -->
+          <section class="cv-banner-container" aria-label="Layanan Cek dan Pembuatan CV ATS">
+            <div class="cv-banner-copy">
+              <div class="cv-banner-icon" aria-hidden="true">
+                <i class="fa-regular fa-file-lines"></i>
+              </div>
+              <div>
+                <h2 class="cv-banner-title">Sudah siapkan CV standar HRD &amp; ATS?</h2>
+                <p class="cv-banner-desc">Periksa kecocokan CV kamu dengan posisi yang dilamar secara gratis, atau
+                  konsultasi pembuatan CV ATS via WhatsApp.</p>
+              </div>
+            </div>
+            <div class="cv-banner-actions">
+              <a href="cek-cv.html" class="cv-banner-btn">
+                <i class="fa-solid fa-magnifying-glass-chart" aria-hidden="true"></i>
+                <span>Cek Skor CV Gratis</span>
+              </a>
+              <button type="button" class="cv-banner-btn cv-banner-btn-secondary" onclick="openCvOrderWhatsApp(event)">
+                <i class="fa-brands fa-whatsapp" aria-hidden="true"></i>
+                <span>Pesan CV ATS</span>
+              </button>
+            </div>
+          </section>
+
+          <!-- COMPACT APPLICANT SAFETY GUIDE (CLEAN 4-ITEM STRIP BELOW LISTINGS) -->
+          <section id="panduan-pelamar" class="guide-strip-section" aria-label="Panduan Pelamar Kerja">
+            <div class="guide-strip-head">
+              <h2 class="guide-strip-title">Panduan Melamar dengan Aman</h2>
+              <p class="guide-strip-sub">Pastikan lamaran kamu tertuju ke saluran rekrutmen resmi perusahaan.</p>
+            </div>
+            <div class="guide-strip-grid">
+              <div class="guide-strip-item">
+                <span class="guide-strip-ico" aria-hidden="true"><i class="fa-solid fa-clipboard-check"></i></span>
+                <p>Periksa kualifikasi posisi, penempatan kerja, dan batas waktu pendaftaran sebelum mengirim berkas.
+                </p>
+              </div>
+              <div class="guide-strip-item">
+                <span class="guide-strip-ico" aria-hidden="true"><i class="fa-regular fa-comment-dots"></i></span>
+                <p>Gunakan <strong>Template Chat Lamaran</strong> resmi saat menghubungi kontak HRD melalui WhatsApp
+                  atau Email.</p>
+              </div>
+              <div class="guide-strip-item">
+                <span class="guide-strip-ico" aria-hidden="true"><i class="fa-regular fa-file-pdf"></i></span>
+                <p>Siapkan CV ATS terbaru dan dokumen pendukung dalam format PDF yang rapi dan mudah dibaca.</p>
+              </div>
+              <div class="guide-strip-item">
+                <span class="guide-strip-ico" aria-hidden="true"><i class="fa-solid fa-shield-halved"></i></span>
+                <p>Proses rekrutmen resmi <strong>100% gratis</strong>. Hindari segala permintaan biaya transportasi
+                  atau administrasi.</p>
+              </div>
+            </div>
+          </section>
+        </div>
       </div>
     </div>
   </main>
@@ -679,7 +500,8 @@
   <!-- JOB DETAIL MODAL (DETAIL & DIRECT ACTION) -->
   <div class="modal-overlay" id="job-detail-modal">
     <div class="modal-container">
-      <button type="button" class="modal-close-btn" title="Tutup Modal"><i class="fa-solid fa-xmark"></i></button>
+      <button type="button" class="modal-close-btn" title="Tutup Modal" aria-label="Tutup detail lowongan"><i
+          class="fa-solid fa-xmark" aria-hidden="true"></i></button>
       <div id="job-detail-content">
         <!-- Rendered by JavaScript -->
       </div>
@@ -689,7 +511,8 @@
   <!-- JOB SHARE MODAL (WHATSAPP LENGKAP + GAMBAR POSTER) -->
   <div class="modal-overlay" id="job-share-modal" role="dialog" aria-modal="true" aria-label="Bagikan Lowongan Kerja">
     <div class="modal-container share-modal-container">
-      <button type="button" class="modal-close-btn" title="Tutup Modal Bagikan"><i class="fa-solid fa-xmark"></i></button>
+      <button type="button" class="modal-close-btn" title="Tutup Modal Bagikan" aria-label="Tutup jendela bagikan"><i
+          class="fa-solid fa-xmark" aria-hidden="true"></i></button>
       <div id="job-share-modal-content">
         <!-- Rendered by JavaScript -->
       </div>
@@ -700,17 +523,17 @@
   <div class="lightbox-overlay" id="poster-lightbox">
     <div class="lightbox-content">
       <button type="button" class="modal-close-btn lightbox-close-btn" style="top: -16px; right: -16px;"
-        title="Tutup Lightbox">
-        <i class="fa-solid fa-xmark"></i>
+        title="Tutup Lightbox" aria-label="Tutup pratinjau poster">
+        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
       </button>
       <button type="button" class="lightbox-nav-btn prev" id="lightbox-prev-btn" onclick="prevLightboxSlide(event)"
-        style="display: none;" title="Slide Sebelumnya">
-        <i class="fa-solid fa-chevron-left"></i>
+        style="display: none;" title="Slide Sebelumnya" aria-label="Poster sebelumnya">
+        <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
       </button>
       <img id="lightbox-img" src="" alt="Desain Poster Lowongan">
       <button type="button" class="lightbox-nav-btn next" id="lightbox-next-btn" onclick="nextLightboxSlide(event)"
-        style="display: none;" title="Slide Berikutnya">
-        <i class="fa-solid fa-chevron-right"></i>
+        style="display: none;" title="Slide Berikutnya" aria-label="Poster berikutnya">
+        <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
       </button>
       <div class="lightbox-bar">
         <span id="lightbox-title" style="color: white; font-weight: 700; font-size: 0.95rem;">Poster Lowongan</span>
@@ -743,19 +566,21 @@
         </div>
         <ul class="footer-links">
           <li><a href="#lowongan">Daftar Lowongan</a></li>
-          <li><a href="#kategori-section">Kategori</a></li>
+          <li><a href="#kategori-section-wrap">Kategori</a></li>
           <li><a href="#panduan-pelamar">Panduan Pelamar</a></li>
+          <li><a href="cek-cv.html">Cek CV ATS</a></li>
         </ul>
       </div>
       <div class="footer-bottom">
-        <span>&copy; 2026 KerjaHub - Portal Berbagi Poster Lowongan Kerja Resmi.</span>
+        <span>&copy; 2026 KerjaHub. Portal Berbagi Poster Lowongan Kerja Resmi.</span>
         <div class="footer-bottom-actions">
           <div class="footer-social-links" id="footer-social-links" style="display: none;"
             aria-label="Media Sosial Resmi"></div>
           <a href="https://daysheet.id" target="_blank" rel="noopener noreferrer" class="daysheet-watermark-pill"
             title="Kunjungi Daysheet.id">
             <span class="daysheet-wm-badge">
-              <img src="./uploads/daysheet_logo.png" alt="Daysheet">
+              <img src="./uploads/daysheet_logo.png" alt="Daysheet" width="24" height="24" loading="lazy"
+                decoding="async">
             </span>
             <span class="daysheet-wm-text">
               <span class="daysheet-wm-label">@copyright by</span>
@@ -803,8 +628,7 @@
     </button>
   </div>
 
-  <script src="./js/app.js?v=20261130_02" defer></script>
-  <script src="./js/app.js?v=20261211_01" defer></script>
+  <script src="./js/app.js?v=20261216_08" defer></script>
 </body>
 
 </html>
