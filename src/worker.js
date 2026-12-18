@@ -450,6 +450,7 @@ const EDGE_CACHE_PATHS = [
 const _workerApiStaleCache = new Map();
 const _inflightEdgeFetches = new Map();
 const _inflightImageFetches = new Map();
+let _karirTrackApkCache = { url: '', version: '', savedAt: 0 };
 
 function saveStaleFallback(key, payload) {
     if (_workerApiStaleCache.size > 30) {
@@ -1648,10 +1649,19 @@ app.all('/api/generate-dork', requireAdminAuth, handleGenerateDork);
 
 // ==========================================
 // 2D. KARIRTRACK APP SYNC, PROMOS, BRANDING, APK OTA & DOWNLOAD TRACKING
+// Strictly isolated from the main KitaKerja job portal:
+// - 24h Edge Cache + 5m browser Cache-Control + ETag/304 (instant purge on Admin save)
+// - Dedicated per-IP rate limit so mobile app spikes can never starve job portal quota
+// - Non-blocking waitUntil() download tracking + cached APK redirect (<5ms)
 // ==========================================
 app.get('/api/karirtrack/config', async (c) => {
     try {
-        return await withEdgeCache(c, 300, async () => {
+        const clientIp = SecureEnvVault.getClientIp(c);
+        const rl = SecureEnvVault.checkRateLimit(`kt_cfg:${clientIp}`, 30, 60 * 1000);
+        if (!rl.allowed) {
+            return c.json({ success: false, error: 'Terlalu banyak permintaan.' }, 429, { 'Retry-After': '60' });
+        }
+        const res = await withEdgeCache(c, 86400, async () => {
             const config = await getKarirTrackConfig(c.env, { includeAllPromos: false });
             const origin = new URL(c.req.url).origin;
             const resolveOrigin = (u) => (u && u.startsWith('/')) ? `${origin}${u}` : (u || '');
@@ -1673,37 +1683,61 @@ app.get('/api/karirtrack/config', async (c) => {
                     image_url: resolveOrigin(p.image_url)
                 }))
             };
-        }, { softTtl: 15, checkStamp: true });
+        }, { softTtl: 3600, checkStamp: false });
+
+        // Allow mobile clients & Cloudflare CDN to reuse config for 5 min without hitting Supabase
+        const headers = new Headers(res.headers);
+        headers.set('Cache-Control', 'public, max-age=300, s-maxage=86400, stale-while-revalidate=86400');
+        return new Response(res.body, { status: res.status, headers });
     } catch (err) {
         return c.json({ success: false, error: SecureEnvVault.sanitizeErrorMessage(err) }, 500);
     }
 });
 
+async function resolveCachedKarirTrackApk(env) {
+    const now = Date.now();
+    if (_karirTrackApkCache.url && (now - _karirTrackApkCache.savedAt) < 10 * 60 * 1000) {
+        return _karirTrackApkCache;
+    }
+    const config = await getKarirTrackConfig(env, { includeAllPromos: true });
+    const url = String(config?.apk?.download_url || '').trim();
+    const version = String(config?.apk?.version_name || '').trim();
+    if (url) {
+        _karirTrackApkCache = { url, version, savedAt: now };
+    }
+    return { url, version };
+}
+
 async function handleKarirTrackApkDownload(c) {
     try {
-        const config = await getKarirTrackConfig(c.env, { includeAllPromos: true });
-        const rawUrl = String(config?.apk?.download_url || '').trim();
+        const clientIp = SecureEnvVault.getClientIp(c);
+        const rl = SecureEnvVault.checkRateLimit(`kt_apk:${clientIp}`, 15, 60 * 1000);
+        if (!rl.allowed) {
+            return c.text('Terlalu banyak permintaan unduhan. Coba lagi sebentar.', 429, { 'Retry-After': '60' });
+        }
+
+        const cachedApk = await resolveCachedKarirTrackApk(c.env);
+        const rawUrl = cachedApk.url;
         if (!rawUrl) {
             return c.html('<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>APK Belum Tersedia</title><body style="font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#f3f6f1;color:#172e26;text-align:center;padding:24px"><div><h2>APK KarirTrack belum diatur</h2><p>Admin belum mengunggah atau menautkan file APK di panel KerjaHub / KitaKerja.</p></div></body></html>', 404);
         }
         const reqUrl = new URL(c.req.url);
         const deviceId = reqUrl.searchParams.get('device_id') || '';
         const source = reqUrl.searchParams.get('source') || 'web';
-        const version = reqUrl.searchParams.get('version') || config.apk?.version_name || '';
+        const version = reqUrl.searchParams.get('version') || cachedApk.version || '';
         const vault = SecureEnvVault.from(c.env);
-        const clientIp = SecureEnvVault.getClientIp(c);
         const userAgent = c.req.header('user-agent') || '';
-        const ipHash = await vault.hashVisitorIdentity(deviceId, clientIp, userAgent);
 
-        await recordKarirTrackDownload(c.env, {
-            deviceId,
-            version,
-            source,
-            userAgent,
-            ipHash
-        }).catch(() => null);
+        // Non-blocking background analytics: redirect immediately (<5ms) without tying up DB/Worker!
+        const trackTask = (async () => {
+            const ipHash = await vault.hashVisitorIdentity(deviceId, clientIp, userAgent);
+            await recordKarirTrackDownload(c.env, { deviceId, version, source, userAgent, ipHash });
+        })().catch(() => null);
+        if (c.executionCtx?.waitUntil) {
+            c.executionCtx.waitUntil(trackTask);
+        }
 
-        // Stream directly in 1 hop if hosted on /uploads/<key> so Android/browser downloads immediately
+        // Stream directly in 1 hop if hosted on /uploads/<key>, otherwise 302 redirect to Storage CDN
         const uploadPathMatch = rawUrl.match(/\/uploads\/([a-zA-Z0-9._-]+)$/);
         if (uploadPathMatch && (rawUrl.startsWith('/') || rawUrl.startsWith(reqUrl.origin))) {
             const directRes = await getUploadResponseFromR2(c.env, uploadPathMatch[1]);
@@ -1722,22 +1756,27 @@ app.get('/api/karirtrack/download', handleKarirTrackApkDownload);
 app.post('/api/karirtrack/download-track', async (c) => {
     try {
         const clientIp = SecureEnvVault.getClientIp(c);
-        const rl = SecureEnvVault.checkRateLimit(`kt_dl:${clientIp}`, 40, 60 * 1000);
+        const rl = SecureEnvVault.checkRateLimit(`kt_dl:${clientIp}`, 20, 60 * 1000);
         if (!rl.allowed) {
             return c.json({ success: false, error: 'Terlalu banyak permintaan.' }, 429);
         }
         const body = await c.req.json().catch(() => ({}));
         const vault = SecureEnvVault.from(c.env);
         const userAgent = c.req.header('user-agent') || '';
-        const ipHash = await vault.hashVisitorIdentity(body?.device_id || '', clientIp, userAgent);
-        const result = await recordKarirTrackDownload(c.env, {
-            deviceId: body?.device_id || '',
-            version: body?.version || '',
-            source: body?.source || 'app',
-            userAgent,
-            ipHash
-        });
-        return c.json({ success: true, data: result });
+        const trackTask = (async () => {
+            const ipHash = await vault.hashVisitorIdentity(body?.device_id || '', clientIp, userAgent);
+            await recordKarirTrackDownload(c.env, {
+                deviceId: body?.device_id || '',
+                version: body?.version || '',
+                source: body?.source || 'app',
+                userAgent,
+                ipHash
+            });
+        })().catch(() => null);
+        if (c.executionCtx?.waitUntil) {
+            c.executionCtx.waitUntil(trackTask);
+        }
+        return c.json({ success: true, queued: true });
     } catch (err) {
         return c.json({ success: false, error: SecureEnvVault.sanitizeErrorMessage(err) }, 500);
     }
@@ -1762,7 +1801,9 @@ app.put('/api/admin/karirtrack', requireAdminAuth, async (c) => {
         const body = await c.req.json();
         await persistKarirTrackImagesToStaticStorage(c.env, body);
         const saved = await saveKarirTrackConfig(c.env, body);
-        await purgeEdgeCachesForOrigin(new URL(c.req.url).origin, null, ['/api/karirtrack/config', '/api/settings']);
+        _karirTrackApkCache = { url: saved?.apk?.download_url || '', version: saved?.apk?.version_name || '', savedAt: Date.now() };
+        // Purge ONLY KarirTrack config cache — NEVER invalidate job portal (/api/bootstrap, /api/jobs)!
+        await purgeEdgeCachesForOrigin(new URL(c.req.url).origin, null, ['/api/karirtrack/config']);
         return c.json({ success: true, config: saved, message: 'Pengaturan KarirTrack berhasil disimpan!' });
     } catch (err) {
         return c.json({ success: false, error: SecureEnvVault.sanitizeErrorMessage(err) }, 500);

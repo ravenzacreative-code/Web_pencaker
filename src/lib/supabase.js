@@ -875,11 +875,12 @@ export async function incrementBioLinkClick(env, linkId, visitorHash = '') {
 // ==========================================
 async function getRawAnalyticsRecord(env) {
     try {
-        const rows = await supabaseFetch(env, 'jobs?status=eq.system_analytics&limit=1&select=id,description');
+        const rows = await supabaseFetch(env, 'jobs?status=eq.system_analytics&order=id.asc&limit=1&select=id,description');
         if (Array.isArray(rows) && rows.length > 0) {
             const parsed = rows[0].description ? JSON.parse(rows[0].description) : {};
             return {
                 rowId: rows[0].id,
+                failed: false,
                 data: {
                     jobs: (parsed && typeof parsed.jobs === 'object' && parsed.jobs) ? parsed.jobs : {},
                     site_visitors: Array.isArray(parsed?.site_visitors) ? parsed.site_visitors : [],
@@ -890,16 +891,28 @@ async function getRawAnalyticsRecord(env) {
                 }
             };
         }
-    } catch { /* fallback to empty */ }
-    return {
-        rowId: null,
-        data: {
-            jobs: {},
-            site_visitors: [],
-            total_unique_people: 0,
-            karirtrack_downloads: { total_downloads: 0, devices: {}, recent: [] }
-        }
-    };
+        return {
+            rowId: null,
+            failed: false,
+            data: {
+                jobs: {},
+                site_visitors: [],
+                total_unique_people: 0,
+                karirtrack_downloads: { total_downloads: 0, devices: {}, recent: [] }
+            }
+        };
+    } catch {
+        return {
+            rowId: null,
+            failed: true,
+            data: {
+                jobs: {},
+                site_visitors: [],
+                total_unique_people: 0,
+                karirtrack_downloads: { total_downloads: 0, devices: {}, recent: [] }
+            }
+        };
+    }
 }
 
 async function saveRawAnalyticsRecord(env, rowId, data) {
@@ -1450,7 +1463,16 @@ export async function recordKarirTrackDownload(env, { deviceId = '', version = '
     const cleanUa = String(userAgent || '').trim().slice(0, 180);
     const nowIso = new Date().toISOString();
 
-    const { rowId, data } = await getRawAnalyticsRecord(env);
+    const { rowId, failed, data } = await getRawAnalyticsRecord(env);
+    if (failed) {
+        return {
+            device_id: cleanDeviceId,
+            total_downloads: 0,
+            unique_devices: 0,
+            device_downloads: 0,
+            skipped: true
+        };
+    }
     const kt = (data.karirtrack_downloads && typeof data.karirtrack_downloads === 'object')
         ? data.karirtrack_downloads
         : { total_downloads: 0, devices: {}, recent: [] };
@@ -1470,11 +1492,11 @@ export async function recordKarirTrackDownload(env, { deviceId = '', version = '
         user_agent: cleanUa || prev?.user_agent || ''
     };
 
-    // Keep most recently active 2000 device IDs so JSON stays compact
+    // Keep most recently active 500 device IDs so system_analytics stays lightweight
     const deviceEntries = Object.entries(devices);
-    if (deviceEntries.length > 2000) {
+    if (deviceEntries.length > 500) {
         deviceEntries.sort((a, b) => String(b[1]?.last_at || '').localeCompare(String(a[1]?.last_at || '')));
-        for (const [oldKey] of deviceEntries.slice(2000)) {
+        for (const [oldKey] of deviceEntries.slice(500)) {
             delete devices[oldKey];
         }
     }
