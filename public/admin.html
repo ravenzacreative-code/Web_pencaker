@@ -291,6 +291,20 @@
               <span class="nav-label">WA &amp; Medsos Footer</span>
             </a>
           </li>
+
+          <li class="menu-item">
+            <a href="#karirtrack-app">
+              <span class="nav-icon-tile tone-emerald" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="6" y="2" width="12" height="20" rx="2.5" />
+                  <line x1="10" y1="18" x2="14" y2="18" />
+                </svg>
+              </span>
+              <span class="nav-label">KarirTrack App &amp; Promo</span>
+              <span class="nav-pill tone-emerald" id="sidebar-kt-promos-count">0</span>
+            </a>
+          </li>
         </ul>
 
         <!-- LIVE CLOUD MONITOR CARD -->
@@ -2260,15 +2274,333 @@
                         <div class="bio-pv-sub" id="bio-pv-sub">Portal Lowongan Kerja Resmi</div>
                       </div>
                       <div class="bio-pv-links" id="bio-pv-links"></div>
-                      <div class="bio-pv-footer" style="display:flex; flex-direction:column; align-items:center; gap:5px;">
+                      <div class="bio-pv-footer"
+                        style="display:flex; flex-direction:column; align-items:center; gap:5px;">
                         <span>&copy; 2026 KitaKerja</span>
-                        <a href="https://daysheet.id" target="_blank" rel="noopener noreferrer" style="display:inline-flex; align-items:center; gap:5px; padding:3px 9px 3px 4px; border-radius:999px; background:#0f172a; color:#ffffff; text-decoration:none; font-size:0.62rem; font-weight:700; border:1px solid rgba(56,189,248,0.3);">
-                          <span style="width:16px; height:16px; border-radius:50%; background:#fff; padding:2px; display:inline-flex; align-items:center; justify-content:center;"><img src="./uploads/daysheet_logo.png" alt="Daysheet.id" style="width:100%; height:100%; object-fit:contain;"></span>
-                          <span><span style="opacity:0.7; font-weight:500;">by</span> daysheet<span style="color:#2dd4bf;">.id</span></span>
+                        <a href="https://daysheet.id" target="_blank" rel="noopener noreferrer"
+                          style="display:inline-flex; align-items:center; gap:5px; padding:3px 9px 3px 4px; border-radius:999px; background:#0f172a; color:#ffffff; text-decoration:none; font-size:0.62rem; font-weight:700; border:1px solid rgba(56,189,248,0.3);">
+                          <span
+                            style="width:16px; height:16px; border-radius:50%; background:#fff; padding:2px; display:inline-flex; align-items:center; justify-content:center;"><img
+                              src="./uploads/daysheet_logo.png" alt="Daysheet.id"
+                              style="width:100%; height:100%; object-fit:contain;"></span>
+                          <span><span style="opacity:0.7; font-weight:500;">by</span> daysheet<span
+                              style="color:#2dd4bf;">.id</span></span>
                         </a>
                       </div>
                     </div>
                   </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============================================================== -->
+        <!-- KARIRTRACK APP: PROMO, BRANDING, APK OTA & STATISTIK DOWNLOAD -->
+        <!-- ============================================================== -->
+        <section id="section-karirtrack-app" style="display: none;">
+          <div class="panel">
+            <div class="panel-header bio-panel-header">
+              <div>
+                <div class="panel-title" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                  <i class="fa-solid fa-mobile-screen-button" style="color: #059669;"></i>
+                  <span>KarirTrack App — Promosi, Branding &amp; Update APK</span>
+                  <span class="badge badge-success" style="font-size: 0.72rem; padding: 3px 9px;">CLOUDFLARE SYNC</span>
+                </div>
+                <p style="font-size: 0.82rem; color: var(--text-muted); margin-top: 4px;">
+                  Kelola banner promosi (dengan tanggal mulai &amp; berakhir), logo splash/launcher, file APK di
+                  Cloudflare, dan pantau jumlah unduhan per ID device.
+                </p>
+              </div>
+              <div class="bio-header-url-actions">
+                <div class="bio-public-url-chip" title="Link publik unduh APK (tercatat per ID device)">
+                  <i class="fa-solid fa-download" style="color: #059669;"></i>
+                  <span id="kt-public-apk-url">https://kitakerja.biz.id/api/karirtrack/download</span>
+                </div>
+                <button type="button" class="btn btn-outline btn-sm" onclick="copyKarirTrackDownloadUrl()">
+                  <i class="fa-regular fa-copy"></i> Salin Link APK
+                </button>
+                <button type="button" class="btn btn-primary btn-sm" id="btn-save-karirtrack-top"
+                  onclick="saveKarirTrackAdmin()"
+                  style="background: linear-gradient(135deg, #059669, #10b981); border: none;">
+                  <i class="fa-solid fa-floppy-disk"></i> Simpan &amp; Tayangkan
+                </button>
+              </div>
+            </div>
+
+            <div class="panel-body">
+              <!-- Summary KPI Row -->
+              <div class="stats-grid"
+                style="grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 18px;">
+                <div class="stat-card" style="padding: 14px;">
+                  <div class="stat-label">Promo Tayang Hari Ini</div>
+                  <div class="stat-value" id="kt-stat-active-promos">0</div>
+                </div>
+                <div class="stat-card" style="padding: 14px;">
+                  <div class="stat-label">Versi APK Aktif</div>
+                  <div class="stat-value" id="kt-stat-apk-version" style="font-size: 1.25rem;">v1.5.2</div>
+                </div>
+                <div class="stat-card" style="padding: 14px;">
+                  <div class="stat-label">Total Unduhan APK</div>
+                  <div class="stat-value" id="kt-stat-total-downloads">0</div>
+                </div>
+                <div class="stat-card" style="padding: 14px;">
+                  <div class="stat-label">ID Device Unik</div>
+                  <div class="stat-value" id="kt-stat-unique-devices">0</div>
+                </div>
+              </div>
+
+              <div class="bio-admin-grid"
+                style="grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: start;">
+                <!-- LEFT COLUMN: PROMOS -->
+                <div class="bio-editor-col">
+                  <div class="bio-editor-card">
+                    <div class="bio-editor-card-head"
+                      style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+                      <h4><i class="fa-solid fa-bullhorn" style="color: #059669;"></i> Daftar Promosi KarirTrack</h4>
+                      <button type="button" class="btn btn-primary btn-sm" onclick="openKarirTrackPromoForm(-1)">
+                        <i class="fa-solid fa-plus"></i> Tambah Promo
+                      </button>
+                    </div>
+                    <p style="font-size: 0.78rem; color: #64748b; margin: 6px 0 12px;">
+                      Tampil di bagian paling atas halaman Pengaturan (carousel ala Shopee) &amp; menu Promo terpisah
+                      dari info loker. Jika tidak ada promo aktif atau sudah lewat tanggal berakhir, layar otomatis
+                      menampilkan logo default KarirTrack.
+                    </p>
+
+                    <!-- Inline Add/Edit Promo Form -->
+                    <div id="kt-promo-form-box"
+                      style="display:none; background:#f8fafc; border:1px solid #cbd5e1; border-radius:12px; padding:14px; margin-bottom:14px;">
+                      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                        <strong id="kt-promo-form-title" style="font-size:0.9rem; color:#0f172a;">Tambah Promo
+                          Baru</strong>
+                        <button type="button" class="btn btn-outline btn-sm"
+                          onclick="closeKarirTrackPromoForm()">Tutup</button>
+                      </div>
+                      <input type="hidden" id="kt-promo-edit-idx" value="-1">
+
+                      <div class="form-group">
+                        <label class="form-label">Gambar Banner Promo</label>
+                        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+                          <div id="kt-promo-img-preview"
+                            style="width:96px; height:58px; border-radius:8px; border:1px dashed #94a3b8; background:#fff; display:flex; align-items:center; justify-content:center; overflow:hidden; font-size:0.72rem; color:#64748b;">
+                            Preview</div>
+                          <div style="flex:1; min-width:180px; display:flex; flex-direction:column; gap:6px;">
+                            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                              <button type="button" class="btn btn-outline btn-sm"
+                                onclick="document.getElementById('kt-promo-img-file').click()">
+                                <i class="fa-solid fa-cloud-arrow-up"></i> Upload Gambar
+                              </button>
+                              <button type="button" class="btn btn-outline btn-sm" onclick="clearKarirTrackPromoImage()"
+                                style="color:#dc2626;">Hapus</button>
+                              <input type="file" id="kt-promo-img-file" accept="image/*" style="display:none;">
+                            </div>
+                            <input type="url" id="kt-promo-img-url" class="form-input"
+                              placeholder="Atau tempel URL gambar https://..."
+                              oninput="updateKarirTrackPromoImgPreview(this.value)" style="font-size:0.78rem;">
+                          </div>
+                        </div>
+                      </div>
+
+                      <div class="form-grid-2">
+                        <div class="form-group">
+                          <label class="form-label">Judul Promo</label>
+                          <input type="text" id="kt-promo-title" class="form-input"
+                            placeholder="Contoh: Cek CV ATS Gratis!">
+                        </div>
+                        <div class="form-group">
+                          <label class="form-label">Label Badge</label>
+                          <input type="text" id="kt-promo-badge" class="form-input" placeholder="Promo" value="Promo">
+                        </div>
+                      </div>
+
+                      <div class="form-group">
+                        <label class="form-label">Pesan / Deskripsi Promo</label>
+                        <textarea id="kt-promo-message" class="form-textarea" rows="2"
+                          placeholder="Tulis pesan promo yang tampil di card..."></textarea>
+                      </div>
+
+                      <div class="form-group">
+                        <label class="form-label">Link Tujuan Promo</label>
+                        <input type="url" id="kt-promo-link" class="form-input"
+                          placeholder="https://kitakerja.biz.id/cek-cv">
+                      </div>
+
+                      <div class="form-grid-2">
+                        <div class="form-group">
+                          <label class="form-label">Tanggal Posting (Mulai)</label>
+                          <input type="date" id="kt-promo-start" class="form-input">
+                        </div>
+                        <div class="form-group">
+                          <label class="form-label">Berlaku Sampai Tanggal</label>
+                          <input type="date" id="kt-promo-end" class="form-input">
+                        </div>
+                      </div>
+
+                      <div
+                        style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:6px;">
+                        <label
+                          style="display:inline-flex; align-items:center; gap:8px; font-size:0.82rem; font-weight:700; cursor:pointer;">
+                          <input type="checkbox" id="kt-promo-active" checked> Aktifkan promo ini
+                        </label>
+                        <button type="button" id="btn-kt-commit-promo" class="btn btn-primary btn-sm" onclick="commitKarirTrackPromoForm()">
+                          <i class="fa-solid fa-check"></i> Simpan &amp; Tayangkan Promo
+                        </button>
+                      </div>
+                    </div>
+
+                    <div id="kt-promos-list" style="display:flex; flex-direction:column; gap:10px;">
+                      <!-- Rendered by admin.js -->
+                    </div>
+                  </div>
+                </div>
+
+                <!-- RIGHT COLUMN: BRANDING & APK RELEASE -->
+                <div class="bio-editor-col" style="display:flex; flex-direction:column; gap:16px;">
+                  <!-- Branding Card -->
+                  <div class="bio-editor-card">
+                    <div class="bio-editor-card-head">
+                      <h4><i class="fa-solid fa-palette" style="color: #4f46e5;"></i> Logo &amp; Nama Aplikasi</h4>
+                    </div>
+                    <div class="form-group" style="margin-top:10px;">
+                      <label class="form-label">Nama Aplikasi</label>
+                      <input type="text" id="kt-brand-name" class="form-input" placeholder="KarirTrack">
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label">Tagline Layar Pembuka (Splash)</label>
+                      <input type="text" id="kt-brand-tagline" class="form-input"
+                        placeholder="Perjalanan karier dalam genggaman.">
+                    </div>
+
+                    <div class="form-grid-2">
+                      <div class="form-group">
+                        <label class="form-label">Logo Pas Dibuka (Splash OTA)</label>
+                        <div style="display:flex; flex-direction:column; gap:8px; align-items:flex-start;">
+                          <div id="kt-splash-logo-preview"
+                            style="width:68px; height:68px; border-radius:14px; border:1px solid #cbd5e1; background:#145d46; display:flex; align-items:center; justify-content:center; overflow:hidden; color:#fff; font-size:0.7rem;">
+                            Default</div>
+                          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                            <button type="button" class="btn btn-outline btn-sm"
+                              onclick="document.getElementById('kt-splash-logo-file').click()">Upload</button>
+                            <button type="button" class="btn btn-outline btn-sm"
+                              onclick="clearKarirTrackBrandLogo('splash')" style="color:#dc2626;">Reset</button>
+                            <input type="file" id="kt-splash-logo-file" accept="image/*" style="display:none;">
+                          </div>
+                          <input type="url" id="kt-splash-logo-url" class="form-input" placeholder="URL logo splash..."
+                            oninput="updateKarirTrackLogoPreview('splash', this.value)" style="font-size:0.75rem;">
+                        </div>
+                        <div class="form-hint" style="font-size:0.72rem; color:#059669; margin-top:4px;">Berubah
+                          otomatis di semua device tanpa update APK.</div>
+                      </div>
+
+                      <div class="form-group">
+                        <label class="form-label">Logo Luar APK (Icon Launcher)</label>
+                        <div style="display:flex; flex-direction:column; gap:8px; align-items:flex-start;">
+                          <div id="kt-launcher-logo-preview"
+                            style="width:68px; height:68px; border-radius:14px; border:1px solid #cbd5e1; background:#f8fafc; display:flex; align-items:center; justify-content:center; overflow:hidden; color:#64748b; font-size:0.7rem;">
+                            Default</div>
+                          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                            <button type="button" class="btn btn-outline btn-sm"
+                              onclick="document.getElementById('kt-launcher-logo-file').click()">Upload</button>
+                            <button type="button" class="btn btn-outline btn-sm"
+                              onclick="clearKarirTrackBrandLogo('launcher')" style="color:#dc2626;">Reset</button>
+                            <input type="file" id="kt-launcher-logo-file" accept="image/*" style="display:none;">
+                          </div>
+                          <input type="url" id="kt-launcher-logo-url" class="form-input"
+                            placeholder="URL icon launcher..."
+                            oninput="updateKarirTrackLogoPreview('launcher', this.value)" style="font-size:0.75rem;">
+                        </div>
+                        <div class="form-hint" style="font-size:0.72rem; color:#64748b; margin-top:4px;">Berlaku
+                          otomatis di PWA/Web. Untuk icon APK home screen Android, download icon lalu compile ulang APK.
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- APK Release & Cloudflare OTA Card -->
+                  <div class="bio-editor-card">
+                    <div class="bio-editor-card-head">
+                      <h4><i class="fa-brands fa-android" style="color: #16a34a;"></i> Rilis APK &amp; Update Otomatis
+                        (Cloudflare)</h4>
+                    </div>
+                    <div class="form-grid-2" style="margin-top:10px;">
+                      <div class="form-group">
+                        <label class="form-label">Versi APK (versionName)</label>
+                        <input type="text" id="kt-apk-version-name" class="form-input" placeholder="1.5.3">
+                      </div>
+                      <div class="form-group">
+                        <label class="form-label">Kode Versi (versionCode)</label>
+                        <input type="number" id="kt-apk-version-code" class="form-input" placeholder="18" min="1">
+                      </div>
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label">File &amp; Link Download Langsung APK (Gratis Tanpa R2)</label>
+                      <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px;">
+                        <button type="button" class="btn btn-outline btn-sm" id="btn-kt-upload-apk"
+                          onclick="document.getElementById('kt-apk-file-input').click()">
+                          <i class="fa-solid fa-cloud-arrow-up"></i> Upload .APK Langsung dari Admin
+                        </button>
+                        <input type="file" id="kt-apk-file-input" accept=".apk,application/vnd.android.package-archive"
+                          style="display:none;">
+                        <span id="kt-apk-upload-status"
+                          style="font-size:0.74rem; color:#64748b; align-self:center;"></span>
+                      </div>
+                      <input type="url" id="kt-apk-download-url" class="form-input"
+                        placeholder="/downloads/KarirTrack.apk atau /uploads/karirtrack_....apk">
+                      <div class="form-hint" style="font-size:0.72rem; color:#64748b; margin-top:4px;">Privat &amp;
+                        langsung download lewat <strong>kitakerja.biz.id/apk</strong>: upload langsung lewat tombol di
+                        atas (Supabase Storage), atau taruh file APK di <code>public/downloads/</code> lalu jalankan
+                        <code>npx wrangler deploy</code>.
+                      </div>
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label">Catatan Pembaruan (Changelog)</label>
+                      <textarea id="kt-apk-notes" class="form-textarea" rows="2"
+                        placeholder="Perbaikan tampilan, fitur promo, dan peningkatan performa..."></textarea>
+                    </div>
+                    <label
+                      style="display:inline-flex; align-items:center; gap:8px; font-size:0.82rem; font-weight:700; cursor:pointer;">
+                      <input type="checkbox" id="kt-apk-force"> Tandai sebagai update penting (tampilkan banner update
+                      menonjol)
+                    </label>
+                  </div>
+
+                  <button type="button" class="btn btn-primary" id="btn-save-karirtrack-bottom"
+                    onclick="saveKarirTrackAdmin()"
+                    style="width:100%; padding:13px; font-weight:800; background:linear-gradient(135deg,#059669,#10b981); border:none;">
+                    <i class="fa-solid fa-floppy-disk"></i> Simpan &amp; Sinkronkan ke Semua Device KarirTrack
+                  </button>
+                </div>
+              </div>
+
+              <!-- DOWNLOAD TRACKING PER DEVICE ID -->
+              <div class="bio-editor-card" style="margin-top: 18px;">
+                <div class="bio-editor-card-head"
+                  style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+                  <h4><i class="fa-solid fa-chart-column" style="color: #0284c7;"></i> Riwayat &amp; Jumlah Unduhan APK
+                    per ID Device</h4>
+                  <button type="button" class="btn btn-outline btn-sm" onclick="loadKarirTrackAdmin()">
+                    <i class="fa-solid fa-rotate"></i> Segarkan Statistik
+                  </button>
+                </div>
+                <div style="overflow-x:auto; margin-top:10px;">
+                  <table class="data-table" style="width:100%; border-collapse:collapse; font-size:0.82rem;">
+                    <thead>
+                      <tr style="text-align:left; border-bottom:1px solid #e2e8f0; color:#475569;">
+                        <th style="padding:8px;">ID User / Device</th>
+                        <th style="padding:8px;">Jumlah Unduh</th>
+                        <th style="padding:8px;">Versi</th>
+                        <th style="padding:8px;">Sumber</th>
+                        <th style="padding:8px;">Terakhir Unduh</th>
+                      </tr>
+                    </thead>
+                    <tbody id="kt-downloads-tbody">
+                      <tr>
+                        <td colspan="5" style="padding:14px; text-align:center; color:#64748b;">Belum ada data unduhan.
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
                 </div>
               </div>
             </div>

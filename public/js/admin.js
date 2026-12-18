@@ -13,7 +13,7 @@ function safeLocalGet(key) {
     if (typeof window !== 'undefined' && window.localStorage) {
       return window.localStorage.getItem(key);
     }
-  } catch (e) {}
+  } catch (e) { }
   return _adminMemoryStore.local[key] || null;
 }
 function safeLocalSet(key, value) {
@@ -22,7 +22,7 @@ function safeLocalSet(key, value) {
       window.localStorage.setItem(key, value);
       return;
     }
-  } catch (e) {}
+  } catch (e) { }
   _adminMemoryStore.local[key] = String(value);
 }
 function safeLocalRemove(key) {
@@ -31,7 +31,7 @@ function safeLocalRemove(key) {
       window.localStorage.removeItem(key);
       return;
     }
-  } catch (e) {}
+  } catch (e) { }
   delete _adminMemoryStore.local[key];
 }
 function safeSessionGet(key) {
@@ -39,7 +39,7 @@ function safeSessionGet(key) {
     if (typeof window !== 'undefined' && window.sessionStorage) {
       return window.sessionStorage.getItem(key);
     }
-  } catch (e) {}
+  } catch (e) { }
   return _adminMemoryStore.session[key] || null;
 }
 function safeSessionSet(key, value) {
@@ -48,7 +48,7 @@ function safeSessionSet(key, value) {
       window.sessionStorage.setItem(key, value);
       return;
     }
-  } catch (e) {}
+  } catch (e) { }
   _adminMemoryStore.session[key] = String(value);
 }
 function safeSessionRemove(key) {
@@ -57,7 +57,7 @@ function safeSessionRemove(key) {
       window.sessionStorage.removeItem(key);
       return;
     }
-  } catch (e) {}
+  } catch (e) { }
   delete _adminMemoryStore.session[key];
 }
 
@@ -286,7 +286,7 @@ function safeEscapeHtml(str) {
 // ==============================================================
 // MODERN TOAST NOTIFICATION ENGINE (POPUP ADMIN)
 // ==============================================================
-window.showAdminToast = function(titleOrMsg, maybeMsg, type = 'success', duration = 3800) {
+window.showAdminToast = function (titleOrMsg, maybeMsg, type = 'success', duration = 3800) {
   let title = '';
   let message = '';
   if (maybeMsg !== undefined && maybeMsg !== null) {
@@ -377,10 +377,10 @@ function playPositiveChime() {
       osc.start(now + idx * 0.08);
       osc.stop(now + idx * 0.08 + 0.46);
     });
-  } catch (e) {}
+  } catch (e) { }
 }
 
-window.showAdminAttractivePopup = function({
+window.showAdminAttractivePopup = function ({
   title = 'Berhasil!',
   message = 'Operasi berhasil dilakukan.',
   type = 'success',
@@ -462,7 +462,7 @@ window.showAdminAttractivePopup = function({
 // ==============================================================
 // MODERN CONFIRM DIALOG ENGINE (PROMISE BASED)
 // ==============================================================
-window.showAdminConfirm = function({ title = 'Konfirmasi', message = 'Lanjutkan tindakan?', confirmText = 'Ya, Lanjutkan', cancelText = 'Batal', type = 'danger' }) {
+window.showAdminConfirm = function ({ title = 'Konfirmasi', message = 'Lanjutkan tindakan?', confirmText = 'Ya, Lanjutkan', cancelText = 'Batal', type = 'danger' }) {
   return new Promise((resolve) => {
     const modal = document.getElementById('admin-confirm-modal');
     if (!modal) {
@@ -513,7 +513,7 @@ window.showAdminConfirm = function({ title = 'Konfirmasi', message = 'Lanjutkan 
 };
 
 // Smart window.alert routing to showAdminToast so no native popups are shown
-window.alert = function(msg) {
+window.alert = function (msg) {
   const str = String(msg || '');
   let type = 'info';
   let title = 'Pemberitahuan';
@@ -641,7 +641,7 @@ function prepareJobPayloadForSupabase(jobObj) {
         delete cvObj.flyer_images;
         clean.contact_value = JSON.stringify(cvObj);
       }
-    } catch (e) {}
+    } catch (e) { }
   }
 
   // Ensure JSONB list columns are valid native arrays (not JSON strings or raw text)
@@ -770,7 +770,7 @@ function extractJobContacts(job) {
         website = parsed.website || parsed.website_url || website;
         applyInfo = parsed.apply_info || applyInfo;
         emailSubject = (parsed.email_subject || emailSubject || '').trim();
-      } catch (e) {}
+      } catch (e) { }
     } else if (raw.length > 0) {
       if (job.contact_type === 'whatsapp' || raw.match(/^(\+?62|08|\+?[0-9]{8,})/)) {
         wa = wa || raw;
@@ -824,7 +824,7 @@ function setupAuth() {
           safeSessionRemove('kerja_admin_token');
           showLoginScreen();
         }
-      }).catch(() => {});
+      }).catch(() => { });
     }
   } else {
     showLoginScreen();
@@ -887,7 +887,7 @@ function setupAuth() {
             },
             body: JSON.stringify({ token })
           });
-        } catch (e) {}
+        } catch (e) { }
       }
       safeSessionRemove('kerja_admin_token');
       showLoginScreen();
@@ -1067,7 +1067,7 @@ function setupNavigation() {
 }
 
 function switchSection(sectionName) {
-  const sections = ['dashboard', 'upload-job', 'manage-jobs', 'sosmed-generator', 'flyer-themes', 'settings-master', 'settings-cv', 'cv-builder', 'bio-links'];
+  const sections = ['dashboard', 'upload-job', 'manage-jobs', 'sosmed-generator', 'flyer-themes', 'settings-master', 'settings-cv', 'cv-builder', 'bio-links', 'karirtrack-app'];
   sections.forEach(sec => {
     const el = document.getElementById(`section-${sec}`);
     if (el) el.style.display = (sec === sectionName) ? 'block' : 'none';
@@ -1138,6 +1138,10 @@ function switchSection(sectionName) {
     if (titleEl) titleEl.textContent = 'Link Bio (Linktree Versi Web Sendiri)';
     if (subEl) subEl.textContent = 'Kelola 4+ tautan utama bio medsos, kustom ikon/tema, dan pantau klik pengunjung.';
     if (typeof loadBioLinksAdmin === 'function') loadBioLinksAdmin();
+  } else if (sectionName === 'karirtrack-app') {
+    if (titleEl) titleEl.textContent = 'KarirTrack App — Promosi, Branding & APK';
+    if (subEl) subEl.textContent = 'Atur promo aplikasi, logo splash/launcher, rilis APK Cloudflare, dan pantau unduhan per ID device.';
+    if (typeof loadKarirTrackAdmin === 'function') loadKarirTrackAdmin();
   }
 }
 
@@ -1279,20 +1283,20 @@ function renderManualFlyerGallery() {
   grid.innerHTML = html;
 }
 
-window.removeManualFlyer = function(idx, e) {
+window.removeManualFlyer = function (idx, e) {
   if (e) e.stopPropagation();
   manualUploadedFlyers.splice(idx, 1);
   renderManualFlyerGallery();
 };
 
-window.clearAllManualFlyers = function() {
+window.clearAllManualFlyers = function () {
   manualUploadedFlyers = [];
   const fileInput = document.getElementById('poster-file-input');
   if (fileInput) fileInput.value = '';
   renderManualFlyerGallery();
 };
 
-window.addManualFlyerImages = function(filesOrUrls) {
+window.addManualFlyerImages = function (filesOrUrls) {
   if (!filesOrUrls) return;
 
   if (Array.isArray(filesOrUrls)) {
@@ -1323,7 +1327,7 @@ window.addManualFlyerImages = function(filesOrUrls) {
 let currentManualCoverBase64 = '';
 let currentCoverMode = 'auto'; // 'auto' | 'upload' | 'flyer'
 
-window.handleManualCoverUpload = function(e) {
+window.handleManualCoverUpload = function (e) {
   const file = e.target.files && e.target.files[0];
   if (!file) return;
   compressImageFileToDataUrl(file).then(dataUrl => {
@@ -1335,7 +1339,7 @@ window.handleManualCoverUpload = function(e) {
   });
 };
 
-window.setCoverMode = function(mode) {
+window.setCoverMode = function (mode) {
   currentCoverMode = mode;
   if (mode === 'auto') {
     currentManualCoverBase64 = '';
@@ -1354,11 +1358,11 @@ window.setCoverMode = function(mode) {
   }
 };
 
-window.resetCoverToAuto = function() {
+window.resetCoverToAuto = function () {
   window.setCoverMode('auto');
 };
 
-window.setFlyerAsCover = function(idx, e) {
+window.setFlyerAsCover = function (idx, e) {
   if (e) e.stopPropagation();
   if (!manualUploadedFlyers[idx]) return;
   currentManualCoverBase64 = manualUploadedFlyers[idx];
@@ -1463,7 +1467,7 @@ function getJobFlyerImages(job) {
           if (img && typeof img === 'string' && img.trim()) images.push(img.trim());
         });
       }
-    } catch (e) {}
+    } catch (e) { }
   }
 
   if (images.length === 0 && job.contact_value) {
@@ -1474,7 +1478,7 @@ function getJobFlyerImages(job) {
           if (img && typeof img === 'string' && img.trim()) images.push(img.trim());
         });
       }
-    } catch (e) {}
+    } catch (e) { }
   }
 
   if (images.length === 0 && job.poster_image) {
@@ -1487,7 +1491,7 @@ function getJobFlyerImages(job) {
             if (img && typeof img === 'string' && img.trim()) images.push(img.trim());
           });
         }
-      } catch (e) {}
+      } catch (e) { }
     } else if (p) {
       images.push(p);
     }
@@ -1498,7 +1502,7 @@ function getJobFlyerImages(job) {
 
 window.getJobFlyerImages = getJobFlyerImages;
 
-window.renderEditFlyerGallery = function() {
+window.renderEditFlyerGallery = function () {
   const grid = document.getElementById('edit-flyer-gallery-grid');
   const badge = document.getElementById('edit-flyer-count-badge');
   if (!grid) return;
@@ -1530,7 +1534,7 @@ window.renderEditFlyerGallery = function() {
   }).join('');
 };
 
-window.handleEditCoverUpload = function(e) {
+window.handleEditCoverUpload = function (e) {
   const file = e.target.files && e.target.files[0];
   if (!file) return;
   compressImageFileToDataUrl(file).then(dataUrl => {
@@ -1544,7 +1548,7 @@ window.handleEditCoverUpload = function(e) {
   });
 };
 
-window.resetEditCoverToAuto = function() {
+window.resetEditCoverToAuto = function () {
   currentEditCoverBase64 = '';
   _editCoverDirty = true;
   _editCoverCleared = true;
@@ -1555,7 +1559,7 @@ window.resetEditCoverToAuto = function() {
   showAdminToast('Reset Sampul', 'Foto sampul direset ke foto gedung kantor otomatis.', 'info');
 };
 
-window.setEditCoverFromFlyer = function(idx = 0) {
+window.setEditCoverFromFlyer = function (idx = 0) {
   if (!currentEditFlyers || currentEditFlyers.length === 0) {
     showAdminToast('Perhatian', 'Belum ada flyer yang diupload untuk lowongan ini.', 'warning');
     return;
@@ -1568,7 +1572,7 @@ window.setEditCoverFromFlyer = function(idx = 0) {
   showAdminToast('Sampul Diperbarui', `Slide Flyer #${idx + 1} dijadikan sebagai foto sampul kartu!`, 'success');
 };
 
-window.handleEditAddFlyers = function(e) {
+window.handleEditAddFlyers = function (e) {
   const files = e.target.files;
   if (!files || files.length === 0) return;
   const fileArray = Array.from(files).filter(f => f.type && f.type.startsWith('image/'));
@@ -1586,7 +1590,7 @@ window.handleEditAddFlyers = function(e) {
   });
 };
 
-window.removeEditFlyer = function(idx) {
+window.removeEditFlyer = function (idx) {
   if (idx >= 0 && idx < currentEditFlyers.length) {
     currentEditFlyers.splice(idx, 1);
     _editFlyersDirty = true;
@@ -1652,7 +1656,7 @@ const DM_CATEGORY_PLACEHOLDERS = {
   ]
 };
 
-window.addDynamicItemRow = function(containerId, category, counterId, initialValue = '', focus = true) {
+window.addDynamicItemRow = function (containerId, category, counterId, initialValue = '', focus = true) {
   const container = document.getElementById(containerId);
   if (!container) return null;
 
@@ -1734,7 +1738,7 @@ window.addDynamicItemRow = function(containerId, category, counterId, initialVal
   return row;
 };
 
-window.removeDynamicItemRow = function(btn) {
+window.removeDynamicItemRow = function (btn) {
   const row = btn.closest('.dm-item-row');
   if (!row) return;
   const container = row.closest('.dm-items-container');
@@ -1771,7 +1775,7 @@ const UPLOAD_BULK_TEXTAREA_MAP = {
   'upload-ben-items': { textareaId: 'upload-ben-textarea', counterId: 'upload-ben-counter' }
 };
 
-window.refreshDynamicManagerNumbers = function(containerId, counterId) {
+window.refreshDynamicManagerNumbers = function (containerId, counterId) {
   const bulkMeta = UPLOAD_BULK_TEXTAREA_MAP[containerId];
   if (bulkMeta) {
     const count = window.getDynamicListValues(containerId).length;
@@ -1820,7 +1824,7 @@ window.refreshDynamicManagerNumbers = function(containerId, counterId) {
   }
 };
 
-window.getDynamicListValues = function(containerId) {
+window.getDynamicListValues = function (containerId) {
   const bulkMeta = UPLOAD_BULK_TEXTAREA_MAP[containerId];
   if (bulkMeta) {
     const ta = document.getElementById(bulkMeta.textareaId);
@@ -1838,7 +1842,7 @@ window.getDynamicListValues = function(containerId) {
   return values;
 };
 
-window.setDynamicListValues = function(containerId, itemsArray, category, counterId) {
+window.setDynamicListValues = function (containerId, itemsArray, category, counterId) {
   const bulkMeta = UPLOAD_BULK_TEXTAREA_MAP[containerId];
   if (bulkMeta) {
     const ta = document.getElementById(bulkMeta.textareaId);
@@ -1881,7 +1885,7 @@ window.setDynamicListValues = function(containerId, itemsArray, category, counte
   window.syncDynamicItems(containerId);
 };
 
-window.syncDynamicItems = function(containerId) {
+window.syncDynamicItems = function (containerId) {
   if (UPLOAD_BULK_TEXTAREA_MAP[containerId]) return;
   const container = document.getElementById(containerId);
   if (!container) return;
@@ -1960,7 +1964,7 @@ function setupJobFormSubmit() {
     }, 10);
   });
 
-  window.generatePosterFromUploadForm = function() {
+  window.generatePosterFromUploadForm = function () {
     const uploadForm = document.getElementById('form-upload-job') || form;
     if (!uploadForm) return;
 
@@ -1991,9 +1995,9 @@ function setupJobFormSubmit() {
     if (formattedDeadline && /^\d{4}-\d{2}-\d{2}$/.test(formattedDeadline)) {
       try {
         const [y, m, d] = formattedDeadline.split('-');
-        const months = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+        const months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
         formattedDeadline = `${parseInt(d, 10)} ${months[parseInt(m, 10) - 1]} ${y}`;
-      } catch (e) {}
+      } catch (e) { }
     }
 
     openPosterStudio({
@@ -2319,7 +2323,7 @@ function formatDateTimeLocal(date) {
   return `${yr}-${mo}-${da}T${hr}:${mi}`;
 }
 
-window.toggleScheduleInput = function(isScheduled) {
+window.toggleScheduleInput = function (isScheduled) {
   const container = document.getElementById('schedule-datetime-container');
   const dtInput = document.getElementById('job-schedule-datetime');
   if (!container) return;
@@ -2338,14 +2342,14 @@ window.toggleScheduleInput = function(isScheduled) {
   }
 };
 
-window.setQuickSchedule = function(hoursAhead) {
+window.setQuickSchedule = function (hoursAhead) {
   const dtInput = document.getElementById('job-schedule-datetime');
   if (!dtInput) return;
   const d = new Date(Date.now() + (hoursAhead || 1) * 3600000);
   dtInput.value = formatDateTimeLocal(d);
 };
 
-window.setQuickScheduleTomorrow = function(targetHour) {
+window.setQuickScheduleTomorrow = function (targetHour) {
   const dtInput = document.getElementById('job-schedule-datetime');
   if (!dtInput) return;
   const d = new Date();
@@ -2354,7 +2358,7 @@ window.setQuickScheduleTomorrow = function(targetHour) {
   dtInput.value = formatDateTimeLocal(d);
 };
 
-window.toggleStudioSchedule = function(isScheduled) {
+window.toggleStudioSchedule = function (isScheduled) {
   const wrap = document.getElementById('studio-schedule-input-wrap');
   const dtInput = document.getElementById('studio-schedule-datetime');
   if (!wrap) return;
@@ -2373,14 +2377,14 @@ window.toggleStudioSchedule = function(isScheduled) {
   }
 };
 
-window.setStudioQuickSchedule = function(hoursAhead) {
+window.setStudioQuickSchedule = function (hoursAhead) {
   const dtInput = document.getElementById('studio-schedule-datetime');
   if (!dtInput) return;
   const d = new Date(Date.now() + (hoursAhead || 1) * 3600000);
   dtInput.value = formatDateTimeLocal(d);
 };
 
-window.setStudioQuickScheduleTomorrow = function(targetHour) {
+window.setStudioQuickScheduleTomorrow = function (targetHour) {
   const dtInput = document.getElementById('studio-schedule-datetime');
   if (!dtInput) return;
   const d = new Date();
@@ -2494,7 +2498,7 @@ function renderDashboardCharts(jobsList, activeCount, scheduledCount, expiredCou
           legend: { display: false },
           tooltip: {
             callbacks: {
-              label: function(context) {
+              label: function (context) {
                 if (total === 0) return 'Belum ada data';
                 const val = context.raw || 0;
                 const pct = total > 0 ? Math.round((val / total) * 100) : 0;
@@ -2581,7 +2585,7 @@ function renderDashboardCharts(jobsList, activeCount, scheduledCount, expiredCou
           legend: { display: false },
           tooltip: {
             callbacks: {
-              label: function(context) {
+              label: function (context) {
                 return ` ${context.raw} Lowongan Kerja`;
               }
             }
@@ -2775,7 +2779,7 @@ function renderDashboardStats(jobsList) {
               day: '2-digit', month: 'short', year: 'numeric',
               hour: '2-digit', minute: '2-digit'
             }) + ' WIB';
-          } catch(e) {
+          } catch (e) {
             schedDisplay = job.scheduled_at;
           }
         }
@@ -2959,7 +2963,7 @@ function generateCompanyBannerDataUrl(job) {
   return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
 }
 
-window.handleAdminPosterError = function(imgEl, jobId) {
+window.handleAdminPosterError = function (imgEl, jobId) {
   if (!imgEl) return;
   imgEl.onerror = null;
   const job = (adminJobs || []).find(j => String(j.id) === String(jobId));
@@ -2974,7 +2978,7 @@ function getEffectiveJobCover(job) {
     try {
       const cv = typeof job.contact_value === 'string' ? JSON.parse(job.contact_value) : job.contact_value;
       if (cv && cv.cover_image) cover = cv.cover_image;
-    } catch (e) {}
+    } catch (e) { }
   }
   if (cover && typeof cover === 'string' && cover.trim()) {
     let p = cover.trim();
@@ -3016,7 +3020,7 @@ let adminJobsCategoryFilter = '';
 let _adminJobsSearchDebounce = null;
 let _lastAdminCategorySignature = '';
 
-window.handleAdminJobsSearch = function(val) {
+window.handleAdminJobsSearch = function (val) {
   adminJobsSearchQuery = (val || '').trim();
   const clearBtn = document.getElementById('admin-jobs-clear-search');
   if (clearBtn) clearBtn.style.display = adminJobsSearchQuery ? 'block' : 'none';
@@ -3026,7 +3030,7 @@ window.handleAdminJobsSearch = function(val) {
   }, 150);
 };
 
-window.clearAdminJobsSearch = function() {
+window.clearAdminJobsSearch = function () {
   if (_adminJobsSearchDebounce) clearTimeout(_adminJobsSearchDebounce);
   adminJobsSearchQuery = '';
   const input = document.getElementById('admin-jobs-search-input');
@@ -3036,7 +3040,7 @@ window.clearAdminJobsSearch = function() {
   renderAdminJobsTable();
 };
 
-window.setAdminJobsStatusFilter = function(status) {
+window.setAdminJobsStatusFilter = function (status) {
   adminJobsStatusFilter = status || 'all';
   const pills = document.querySelectorAll('.admin-filter-status-group .btn-filter-pill');
   pills.forEach(p => {
@@ -3049,7 +3053,7 @@ window.setAdminJobsStatusFilter = function(status) {
   renderAdminJobsTable();
 };
 
-window.setAdminJobsCategoryFilter = function(cat) {
+window.setAdminJobsCategoryFilter = function (cat) {
   adminJobsCategoryFilter = (cat || '').trim();
   renderAdminJobsTable();
 };
@@ -3269,7 +3273,7 @@ function renderAdminJobsTable() {
   }).join('');
 }
 
-window.handleAdminRowClick = function(event, jobId) {
+window.handleAdminRowClick = function (event, jobId) {
   if (event.target.closest('button, a, input, select, textarea, .action-buttons, .mobile-job-actions')) {
     return;
   }
@@ -3286,13 +3290,13 @@ function broadcastPublicJobsSync(jobsArray) {
   try {
     safeLocalSet('kerja_public_jobs_cache', JSON.stringify(jobsArray));
     safeLocalSet('kerjahub_jobs_sync_ts', String(Date.now()));
-  } catch (e) {}
+  } catch (e) { }
   if (typeof BroadcastChannel === 'function') {
     try {
       const bc = new BroadcastChannel('kerjahub_jobs_sync');
       bc.postMessage({ type: 'jobs_updated', ts: Date.now(), jobs: jobsArray });
       bc.close();
-    } catch (e) {}
+    } catch (e) { }
   }
 }
 
@@ -3311,7 +3315,7 @@ async function loadAdminJobs(forceRefresh = false) {
           renderDashboardStats(adminJobs);
         }
       }
-    } catch (e) {}
+    } catch (e) { }
   }
 
   if (isLoadingAdminJobs) return;
@@ -3341,7 +3345,7 @@ async function loadAdminJobs(forceRefresh = false) {
         if (ok && data && data.success && Array.isArray(data.data)) {
           return data.data;
         }
-      } catch (e) {}
+      } catch (e) { }
       return null;
     };
 
@@ -3376,7 +3380,7 @@ async function loadAdminJobs(forceRefresh = false) {
         safeLocalSet('kerja_admin_jobs_cache_v3', JSON.stringify(adminJobs));
         safeSessionSet('kerja_admin_jobs_cache', JSON.stringify(adminJobs));
         broadcastPublicJobsSync(adminJobs);
-      } catch (e) {}
+      } catch (e) { }
     } else if (!adminJobs) {
       adminJobs = [];
     }
@@ -3398,7 +3402,7 @@ async function loadAdminJobs(forceRefresh = false) {
 // -------------------------------------------------------------
 // TOGGLE JOB LOCK / EXPIRED STATUS (Optimistic UI Update)
 // -------------------------------------------------------------
-window.toggleJobLock = async function(jobId, newStatus) {
+window.toggleJobLock = async function (jobId, newStatus) {
   const job = adminJobs.find(j => Number(j.id) === Number(jobId));
   if (!job) return;
 
@@ -3423,7 +3427,7 @@ window.toggleJobLock = async function(jobId, newStatus) {
       body: JSON.stringify({ status: newStatus })
     });
     if (res.ok) updated = true;
-  } catch (e) {}
+  } catch (e) { }
 
   // 2. Fallback to direct Supabase if offline
   if (!updated && sbClient) {
@@ -3440,7 +3444,7 @@ window.toggleJobLock = async function(jobId, newStatus) {
       safeLocalSet('kerja_admin_jobs_cache_v3', JSON.stringify(adminJobs));
       safeSessionSet('kerja_admin_jobs_cache', JSON.stringify(adminJobs));
       broadcastPublicJobsSync(adminJobs);
-    } catch (e) {}
+    } catch (e) { }
     const isNowLocked = newStatus === 'expired' || newStatus === 'closed';
     const msg = isNowLocked
       ? `Lowongan "${job.title}" telah dikunci (tampil CLOSED di bagian paling bawah Web User & tidak bisa dibuka).`
@@ -3458,7 +3462,7 @@ window.toggleJobLock = async function(jobId, newStatus) {
 // -------------------------------------------------------------
 // PUBLISH SCHEDULED JOB IMMEDIATELY (BYPASS SCHEDULE TIMER)
 // -------------------------------------------------------------
-window.publishScheduledJobNow = async function(jobId) {
+window.publishScheduledJobNow = async function (jobId) {
   const job = adminJobs.find(j => Number(j.id) === Number(jobId));
   const title = job ? job.title : 'Lowongan';
   const confirmed = await showAdminConfirm({
@@ -3489,7 +3493,7 @@ window.publishScheduledJobNow = async function(jobId) {
       loadAdminJobs(true);
       return;
     }
-  } catch (e) {}
+  } catch (e) { }
 
   // Direct fallback
   await window.toggleJobLock(jobId, 'active');
@@ -3498,7 +3502,7 @@ window.publishScheduledJobNow = async function(jobId) {
 // -------------------------------------------------------------
 // DELETE JOB (Optimistic UI Update)
 // -------------------------------------------------------------
-window.deleteJob = async function(jobId, title) {
+window.deleteJob = async function (jobId, title) {
   const confirmed = await showAdminConfirm({
     title: 'Hapus Lowongan',
     message: `Apakah Anda yakin ingin menghapus lowongan "${title}" secara permanen? Data yang telah dihapus tidak dapat dipulihkan.`,
@@ -3527,13 +3531,13 @@ window.deleteJob = async function(jobId, title) {
       headers: token ? { 'Authorization': `Bearer ${token}` } : {}
     });
     if (res.ok) deleted = true;
-  } catch (e) {}
+  } catch (e) { }
 
   if (!deleted && sbClient) {
     try {
       const { error } = await sbClient.from('jobs').delete().eq('id', Number(jobId));
       if (!error) deleted = true;
-    } catch (e) {}
+    } catch (e) { }
   }
 
   if (deleted) {
@@ -3541,7 +3545,7 @@ window.deleteJob = async function(jobId, title) {
       safeLocalSet('kerja_admin_jobs_cache_v3', JSON.stringify(adminJobs));
       safeSessionSet('kerja_admin_jobs_cache', JSON.stringify(adminJobs));
       broadcastPublicJobsSync(adminJobs);
-    } catch (e) {}
+    } catch (e) { }
     showAdminToast('Lowongan Dihapus', `Lowongan "${title}" berhasil dihapus dari database.`, 'success');
   } else {
     // Revert optimistic deletion on failure
@@ -3557,7 +3561,7 @@ window.deleteJob = async function(jobId, title) {
 // -------------------------------------------------------------
 // EDIT MODAL (WITH 3 CONTACT FIELDS & STATUS SELECTOR)
 // -------------------------------------------------------------
-window.openEditJobModal = function(jobId) {
+window.openEditJobModal = function (jobId) {
   const job = adminJobs.find(j => Number(j.id) === Number(jobId));
   if (!job) return;
 
@@ -3632,7 +3636,7 @@ window.openEditJobModal = function(jobId) {
     try {
       const cv = typeof job.contact_value === 'string' ? JSON.parse(job.contact_value) : job.contact_value;
       if (cv && cv.cover_image) initialCover = cv.cover_image;
-    } catch(e) {}
+    } catch (e) { }
   }
   currentEditCoverBase64 = initialCover;
   const editCoverPrev = document.getElementById('edit-current-cover-preview');
@@ -3663,7 +3667,7 @@ window.openEditJobModal = function(jobId) {
         try {
           const cv = typeof fullJob.contact_value === 'string' ? JSON.parse(fullJob.contact_value) : fullJob.contact_value;
           if (cv && cv.cover_image) fullCover = cv.cover_image;
-        } catch (e) {}
+        } catch (e) { }
       }
       currentEditCoverBase64 = fullCover;
       const prevEl = document.getElementById('edit-current-cover-preview');
@@ -3676,10 +3680,10 @@ window.openEditJobModal = function(jobId) {
         window.renderEditFlyerGallery();
       }
     }
-  }).catch(() => {});
+  }).catch(() => { });
 };
 
-window.onEditJobStatusChange = function(status) {
+window.onEditJobStatusChange = function (status) {
   const schedContainer = document.getElementById('edit-schedule-datetime-container');
   const schedInput = document.getElementById('edit-job-schedule-datetime');
   if (schedContainer) {
@@ -3700,7 +3704,7 @@ window.onEditJobStatusChange = function(status) {
   }
 };
 
-window.setEditQuickSchedule = function(hoursAhead) {
+window.setEditQuickSchedule = function (hoursAhead) {
   const dtInput = document.getElementById('edit-job-schedule-datetime');
   const statusSel = document.getElementById('edit-job-status');
   if (!dtInput) return;
@@ -3709,7 +3713,7 @@ window.setEditQuickSchedule = function(hoursAhead) {
   if (statusSel) statusSel.value = 'scheduled';
 };
 
-window.setEditQuickScheduleTomorrow = function(targetHour) {
+window.setEditQuickScheduleTomorrow = function (targetHour) {
   const dtInput = document.getElementById('edit-job-schedule-datetime');
   const statusSel = document.getElementById('edit-job-status');
   if (!dtInput) return;
@@ -3720,7 +3724,7 @@ window.setEditQuickScheduleTomorrow = function(targetHour) {
   if (statusSel) statusSel.value = 'scheduled';
 };
 
-window.closeEditModal = function() {
+window.closeEditModal = function () {
   const modal = document.getElementById('edit-job-modal');
   if (modal) modal.classList.remove('active');
 };
@@ -3923,14 +3927,14 @@ function setupEditFormSubmit() {
         safeLocalRemove('kerja_public_jobs_cache');
         safeSessionRemove('kerja_public_jobs_cache');
         broadcastPublicJobsSync(adminJobs);
-      } catch (e) {}
+      } catch (e) { }
       renderAdminJobsTable();
       renderDashboardStats(adminJobs);
     } else {
       try {
         safeLocalRemove('kerja_public_jobs_cache');
         safeSessionRemove('kerja_public_jobs_cache');
-      } catch (e) {}
+      } catch (e) { }
     }
 
     closeEditModal();
@@ -4124,8 +4128,8 @@ function setupSupabaseRealtimeSync() {
       })
       .subscribe((status) => {
         if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-          try { sbClient.removeChannel(channel); } catch (e) {}
-          try { sbClient.realtime?.disconnect(); } catch (e) {}
+          try { sbClient.removeChannel(channel); } catch (e) { }
+          try { sbClient.realtime?.disconnect(); } catch (e) { }
           _adminRealtimeChannel = null;
         }
       });
@@ -4150,7 +4154,7 @@ function resolveTrustedCareerUrl(job) {
           url = cw;
         }
       }
-    } catch (e) {}
+    } catch (e) { }
   }
 
   const comp = ((job.company_name || '') + ' ' + (job.title || '')).toLowerCase();
@@ -5060,7 +5064,7 @@ async function populateOfficialVacanciesFromSystem(keyword = 'lowongan', isBackg
     );
     if (ok && json && json.success && Array.isArray(json.data) && json.data.length > 0) {
       json.data.forEach(lj => {
-        const exists = OFFICIAL_VACANCIES_DB.some(o => 
+        const exists = OFFICIAL_VACANCIES_DB.some(o =>
           (o.official_url && lj.official_url && o.official_url === lj.official_url) ||
           (o.title && lj.title && o.title.toLowerCase().trim() === lj.title.toLowerCase().trim() && (o.company_name || '').toLowerCase().trim() === (lj.company_name || '').toLowerCase().trim())
         );
@@ -5180,7 +5184,7 @@ function startAdminAutoloadEngine(force = false) {
   }
 
   if (force) {
-    try { localStorage.removeItem('admin_autoload_disabled'); } catch(e) {}
+    try { localStorage.removeItem('admin_autoload_disabled'); } catch (e) { }
   }
 
   isAutoloadActive = true;
@@ -5207,7 +5211,7 @@ function stopAdminAutoloadEngine(persist = true) {
   autoloadCountdownTicker = null;
   isAutoloadActive = false;
   if (persist) {
-    try { localStorage.setItem('admin_autoload_disabled', 'true'); } catch(e) {}
+    try { localStorage.setItem('admin_autoload_disabled', 'true'); } catch (e) { }
   }
   updateAutoloadStatusUi();
 }
@@ -5346,7 +5350,7 @@ window.triggerManualWebSync = triggerManualWebSync;
 
 
 // Helper: Set keyword from preset badge
-window.setOfficialKeyword = function(keyword) {
+window.setOfficialKeyword = function (keyword) {
   const input = document.getElementById('official-keyword');
   if (input) {
     input.value = keyword;
@@ -5458,7 +5462,7 @@ function refineAndScoreScoutJob(job) {
   let domainHost = 'portal-resmi.id';
   try {
     domainHost = new URL(trustedUrl).hostname.replace(/^www\./, '');
-  } catch (e) {}
+  } catch (e) { }
 
   let emailContact = '';
   let waContact = '';
@@ -5467,7 +5471,7 @@ function refineAndScoreScoutJob(job) {
       const cv = typeof job.contact_value === 'string' ? JSON.parse(job.contact_value) : job.contact_value;
       emailContact = cv?.email || '';
       waContact = cv?.whatsapp || '';
-    } catch (e) {}
+    } catch (e) { }
   }
 
   let score = 94;
@@ -5755,7 +5759,7 @@ function renderOfficialJobsGrid() {
   }).join('');
 }
 
-window.copyJobSosmedCaption = function(idx) {
+window.copyJobSosmedCaption = function (idx) {
   const job = currentOfficialFilteredJobs[idx];
   if (!job) return;
   const plat = job.platform_label || 'Web Resmi';
@@ -5787,7 +5791,7 @@ ${job.hashtag || '#LokerResmi #InfoLowongan'} @KerjaHubOfficial`;
   }
 };
 
-window.openWebJobDirectFromIndex = function(idx) {
+window.openWebJobDirectFromIndex = function (idx) {
   const job = currentOfficialFilteredJobs[idx];
   if (job) {
     const targetUrl = typeof resolveTrustedCareerUrl === 'function' ? resolveTrustedCareerUrl(job) : (job.official_url || '');
@@ -5798,7 +5802,7 @@ window.openWebJobDirectFromIndex = function(idx) {
 };
 window.openJobStreetViewerFromOfficialIndex = window.openWebJobDirectFromIndex;
 
-window.openWebJobDirectFromId = function(jobId) {
+window.openWebJobDirectFromId = function (jobId) {
   const job = (adminJobs || []).find(j => String(j.id) === String(jobId));
   if (job && job.website_url) {
     window.open(job.website_url, '_blank', 'noopener,noreferrer');
@@ -5808,7 +5812,7 @@ window.openWebJobDirectFromId = function(jobId) {
 };
 window.openJobStreetViewerFromExistingId = window.openWebJobDirectFromId;
 
-window.publishJobDataDirectly = function(job) {
+window.publishJobDataDirectly = function (job) {
   if (!job) return;
   // Find matching job in OFFICIAL_VACANCIES_DB if available
   const matchIdx = OFFICIAL_VACANCIES_DB.findIndex(j => j.id === job.id);
@@ -5850,7 +5854,7 @@ window.publishJobDataDirectly = function(job) {
   }
 };
 
-window.openPosterStudioWithData = function(job) {
+window.openPosterStudioWithData = function (job) {
   if (!job) return;
   const matchIdx = OFFICIAL_VACANCIES_DB.findIndex(j => j.id === job.id);
   if (matchIdx >= 0) {
@@ -5873,7 +5877,7 @@ window.openPosterStudioWithData = function(job) {
   }
 };
 
-window.resetOfficialFilters = function() {
+window.resetOfficialFilters = function () {
   const kw = document.getElementById('official-keyword');
   const loc = document.getElementById('official-location');
   const edu = document.getElementById('official-education');
@@ -5963,7 +5967,7 @@ function generateFlyerPosterDataUrl(jobData) {
 // -------------------------------------------------------------
 // 1-KLIK GENERATE POSTER & TERBITKAN KE PORTAL (FLOW STUDIO & MULTI-SLIDE)
 // -------------------------------------------------------------
-window.generateAndPublishOfficialJob = function(index) {
+window.generateAndPublishOfficialJob = function (index) {
   // Masuk terlebih dahulu ke Studio Gambar Poster agar admin bisa melihat flyer,
   // memilih template (termasuk Chocomory / Upload Kosong), menambah slide flyer ke-2 & ke-3 (bisa ngeslide otomatis di user),
   // lalu klik "Terbitkan ke Portal Sekarang (Gas!)"
@@ -5973,7 +5977,7 @@ window.generateAndPublishOfficialJob = function(index) {
 // -------------------------------------------------------------
 // BULK TERBITKAN SEMUA LOKER RESMI 2026 KE PORTAL (GAS SEKALI KLIK)
 // -------------------------------------------------------------
-window.bulkPublishAllOfficialJobs = async function() {
+window.bulkPublishAllOfficialJobs = async function () {
   const unpublished = currentOfficialFilteredJobs.filter(job => {
     return !adminJobs.some(aj =>
       aj.title && aj.title.toLowerCase().trim() === job.title.toLowerCase().trim() &&
@@ -6015,7 +6019,7 @@ window.bulkPublishAllOfficialJobs = async function() {
           emailVal = parsed.email || '';
           waVal = parsed.whatsapp || '';
           if (parsed.website) websiteVal = parsed.website;
-        } catch (e) {}
+        } catch (e) { }
       }
 
       const contactsJson = JSON.stringify({
@@ -6082,7 +6086,7 @@ window.bulkPublishAllOfficialJobs = async function() {
 // -------------------------------------------------------------
 // AUTO-FILL TEMPLATE DARI DATABASE LOKER RESMI 2026
 // -------------------------------------------------------------
-window.applyJobTemplateToForm = function(templateId) {
+window.applyJobTemplateToForm = function (templateId) {
   if (!templateId) return;
   const job = OFFICIAL_VACANCIES_DB.find(j => j.id === templateId);
   if (!job) return;
@@ -6097,7 +6101,7 @@ window.applyJobTemplateToForm = function(templateId) {
   if (form.elements['location']) form.elements['location'].value = job.location;
   if (form.elements['salary_display']) form.elements['salary_display'].value = job.salary_display;
   if (form.elements['experience_level']) form.elements['experience_level'].value = job.experience_level || 'Fresh Graduate';
-  
+
   if (form.elements['deadline']) {
     form.elements['deadline'].value = resolveOptionalIsoDeadline(job.deadline);
   }
@@ -6114,7 +6118,7 @@ window.applyJobTemplateToForm = function(templateId) {
     try {
       const cv = typeof job.contact_value === 'string' ? JSON.parse(job.contact_value) : job.contact_value;
       emailVal = cv?.email || '';
-    } catch(e){}
+    } catch (e) { }
     form.elements['email'].value = emailVal;
   }
 
@@ -6140,7 +6144,7 @@ window.applyJobTemplateToForm = function(templateId) {
 // -------------------------------------------------------------
 // PUBLISH / SIMPAN LOKER RESMI KE DATABASE SUPABASE (CLASSIC)
 // -------------------------------------------------------------
-window.publishOfficialJobToDatabase = async function(index) {
+window.publishOfficialJobToDatabase = async function (index) {
   return window.generateAndPublishOfficialJob(index);
 };
 
@@ -6162,7 +6166,7 @@ function preloadMascot(type) {
   if (loadedMascotCache[type] && loadedMascotCache[type].complete && loadedMascotCache[type].naturalWidth > 0) return;
   const img = new Image();
   img.crossOrigin = 'anonymous';
-  img.onload = () => { 
+  img.onload = () => {
     loadedMascotCache[type] = img;
     if (document.getElementById('poster-studio-modal')?.classList.contains('active')) {
       renderPosterCanvas();
@@ -6203,15 +6207,15 @@ function initStoredCustomTemplate() {
       };
       img.src = saved;
     }
-  } catch (e) {}
+  } catch (e) { }
 }
 
-window.handleCustomTemplateUpload = function(event) {
+window.handleCustomTemplateUpload = function (event) {
   const file = event.target.files && event.target.files[0];
   if (!file) return;
 
   const reader = new FileReader();
-  reader.onload = function(e) {
+  reader.onload = function (e) {
     const dataUrl = e.target.result;
     customTemplateDataUrl = dataUrl;
     try {
@@ -6221,7 +6225,7 @@ window.handleCustomTemplateUpload = function(event) {
     }
 
     const img = new Image();
-    img.onload = function() {
+    img.onload = function () {
       loadedCustomTemplateImg = img;
       const badgeRow = document.getElementById('custom-template-badge-row');
       if (badgeRow) badgeRow.style.display = 'flex';
@@ -6263,14 +6267,14 @@ function compressThemeImage(dataUrl, maxW = 1080) {
 }
 
 function saveThemesLocal() {
-  try { localStorage.setItem('kerja_flyer_themes', JSON.stringify(flyerThemes)); } catch (e) {}
+  try { localStorage.setItem('kerja_flyer_themes', JSON.stringify(flyerThemes)); } catch (e) { }
 }
 
-window.loadFlyerThemes = async function() {
+window.loadFlyerThemes = async function () {
   try {
     const local = localStorage.getItem('kerja_flyer_themes');
     if (local) flyerThemes = JSON.parse(local) || [];
-  } catch (e) {}
+  } catch (e) { }
 
   // Try fetching from server API (stores in data/flyer_themes.json)
   let loadedFromApi = false;
@@ -6284,7 +6288,7 @@ window.loadFlyerThemes = async function() {
         loadedFromApi = true;
       }
     }
-  } catch (e) {}
+  } catch (e) { }
 
   // Also query Supabase client if configured (only if API didn't return data)
   if (!loadedFromApi && sbClient) {
@@ -6294,7 +6298,7 @@ window.loadFlyerThemes = async function() {
         flyerThemes = data;
         saveThemesLocal();
       }
-    } catch (e) {}
+    } catch (e) { }
 
     // Fallback: check jobs table where status = 'system_flyer_themes'
     if (flyerThemes.length === 0) {
@@ -6307,7 +6311,7 @@ window.loadFlyerThemes = async function() {
             saveThemesLocal();
           }
         }
-      } catch (e) {}
+      } catch (e) { }
     }
   }
 
@@ -6375,7 +6379,7 @@ function renderFlyerThemeGallery() {
   }
 }
 
-window.handleFlyerThemeUpload = async function(event) {
+window.handleFlyerThemeUpload = async function (event) {
   const files = Array.from((event.target && event.target.files) || []);
   if (!files.length) return;
 
@@ -6412,7 +6416,7 @@ window.handleFlyerThemeUpload = async function(event) {
             savedViaApi = true;
           }
         }
-      } catch (err) {}
+      } catch (err) { }
 
       // Fallback: only insert via sbClient if backend API was unavailable
       if (!savedViaApi && sbClient) {
@@ -6421,7 +6425,7 @@ window.handleFlyerThemeUpload = async function(event) {
           if (!error && data) {
             theme = data;
           }
-        } catch (e) {}
+        } catch (e) { }
 
         // Fallback sync to jobs table where status = 'system_flyer_themes'
         try {
@@ -6445,7 +6449,7 @@ window.handleFlyerThemeUpload = async function(event) {
               status: 'system_flyer_themes'
             }]);
           }
-        } catch (e) {}
+        } catch (e) { }
       }
 
       flyerThemes.unshift(theme);
@@ -6468,7 +6472,7 @@ window.handleFlyerThemeUpload = async function(event) {
   showAdminToast('Tema Tersimpan!', `${files.length} latar belakang tema baru berhasil ditambahkan & aktif.`, 'success');
 };
 
-window.applyFlyerTheme = function(id) {
+window.applyFlyerTheme = function (id) {
   const t = flyerThemes.find(x => String(x.id) === String(id));
   if (!t) {
     activeFlyerThemeId = null;
@@ -6492,7 +6496,7 @@ window.applyFlyerTheme = function(id) {
   img.src = t.image_data;
 };
 
-window.deleteFlyerTheme = async function(id) {
+window.deleteFlyerTheme = async function (id) {
   if (!confirm('Hapus tema latar ini dari galeri?')) return;
 
   flyerThemes = flyerThemes.filter(x => String(x.id) !== String(id));
@@ -6504,10 +6508,10 @@ window.deleteFlyerTheme = async function(id) {
       method: 'DELETE',
       headers: { 'Authorization': 'Bearer ' + token }
     });
-  } catch (e) {}
+  } catch (e) { }
 
   if (sbClient) {
-    try { await sbClient.from('flyer_themes').delete().eq('id', id); } catch (e) {}
+    try { await sbClient.from('flyer_themes').delete().eq('id', id); } catch (e) { }
     try {
       const { data: rows } = await sbClient.from('jobs').select('id').eq('status', 'system_flyer_themes').limit(1);
       if (rows && rows.length > 0) {
@@ -6516,7 +6520,7 @@ window.deleteFlyerTheme = async function(id) {
           updated_at: new Date().toISOString()
         }).eq('id', rows[0].id);
       }
-    } catch (e) {}
+    } catch (e) { }
   }
 
   if (String(activeFlyerThemeId) === String(id)) {
@@ -6544,13 +6548,13 @@ window.deleteFlyerTheme = async function(id) {
 // =============================================================
 let currentTabThemeBase64 = '';
 
-window.loadFlyerThemesTab = async function() {
+window.loadFlyerThemesTab = async function () {
   await window.loadFlyerThemes();
   renderFlyerThemesTab();
   populateStudioThemeSelect();
 };
 
-window.renderFlyerThemesTab = function() {
+window.renderFlyerThemesTab = function () {
   const grid = document.getElementById('tab-themes-grid');
   if (!grid) return;
 
@@ -6613,7 +6617,7 @@ window.renderFlyerThemesTab = function() {
   }).join('');
 };
 
-window.handleTabThemeFileSelect = async function(event) {
+window.handleTabThemeFileSelect = async function (event) {
   const file = event.target && event.target.files && event.target.files[0];
   if (!file) return;
 
@@ -6646,7 +6650,7 @@ window.handleTabThemeFileSelect = async function(event) {
   }
 };
 
-window.saveNewThemeFromTab = async function() {
+window.saveNewThemeFromTab = async function () {
   const nameInput = document.getElementById('tab-theme-name-input');
   const themeName = (nameInput && nameInput.value.trim()) || 'Tema Custom';
 
@@ -6686,7 +6690,7 @@ window.saveNewThemeFromTab = async function() {
         savedViaApi = true;
       }
     }
-  } catch (err) {}
+  } catch (err) { }
 
   // Only fall back to direct Supabase client if backend API was unavailable
   if (!savedViaApi && sbClient) {
@@ -6695,7 +6699,7 @@ window.saveNewThemeFromTab = async function() {
       if (!error && data) {
         theme = data;
       }
-    } catch (e) {}
+    } catch (e) { }
   }
 
   flyerThemes.unshift(theme);
@@ -6725,20 +6729,20 @@ window.saveNewThemeFromTab = async function() {
   showAdminToast('Tema Tersimpan!', `Tema "${themeName}" berhasil ditambahkan ke koleksi.`, 'success');
 };
 
-window.setDefaultThemeFromTab = function(id) {
+window.setDefaultThemeFromTab = function (id) {
   applyFlyerTheme(id);
   renderFlyerThemesTab();
   populateStudioThemeSelect();
   showAdminToast('Tema Aktif', 'Tema ini sekarang aktif sebagai latar belakang di Studio Poster.', 'success');
 };
 
-window.deleteThemeFromTab = function(id) {
+window.deleteThemeFromTab = function (id) {
   deleteFlyerTheme(id);
   setTimeout(() => renderFlyerThemesTab(), 100);
 };
 
 // STUDIO DROPDOWN SELECTOR & COVER PHOTO LOGIC
-window.populateStudioThemeSelect = function() {
+window.populateStudioThemeSelect = function () {
   const select = document.getElementById('studio-theme-select');
   if (!select) return;
 
@@ -6761,7 +6765,7 @@ window.populateStudioThemeSelect = function() {
   }
 };
 
-window.onStudioThemeSelectChange = function(themeId) {
+window.onStudioThemeSelectChange = function (themeId) {
   if (!themeId) {
     activeFlyerThemeId = null;
     selectedFlyerTemplate = 'default';
@@ -6780,7 +6784,7 @@ window.onStudioThemeSelectChange = function(themeId) {
   }
 };
 
-window.handleStudioCoverUpload = async function(event) {
+window.handleStudioCoverUpload = async function (event) {
   const file = event.target && event.target.files && event.target.files[0];
   if (!file) return;
 
@@ -6814,7 +6818,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (typeof window.loadFlyerThemes === 'function') window.loadFlyerThemes();
 });
 
-window.openStudioFromFormWithTheme = function() {
+window.openStudioFromFormWithTheme = function () {
   if (typeof window.generatePosterFromUploadForm === 'function') {
     window.generatePosterFromUploadForm();
   }
@@ -6837,7 +6841,7 @@ function initFlyerSlidesForStudio(jobData) {
       try {
         const parsed = JSON.parse(jobData.flyer_images);
         if (Array.isArray(parsed) && parsed.length > 0) existingSlides = parsed;
-      } catch (e) {}
+      } catch (e) { }
     }
 
     if (existingSlides.length === 0 && jobData.contact_value) {
@@ -6846,7 +6850,7 @@ function initFlyerSlidesForStudio(jobData) {
         if (cParsed && Array.isArray(cParsed.flyer_images) && cParsed.flyer_images.length > 0) {
           existingSlides = [...cParsed.flyer_images];
         }
-      } catch (e) {}
+      } catch (e) { }
     }
 
     if (existingSlides.length === 0 && jobData.poster_image && !jobData.poster_image.includes('mascot')) {
@@ -6908,13 +6912,13 @@ function renderFlyerSlidesStrip() {
   strip.innerHTML = html;
 }
 
-window.selectFlyerSlide = function(idx) {
+window.selectFlyerSlide = function (idx) {
   if (idx < 0 || idx >= currentFlyerSlides.length) return;
   activeFlyerSlideIndex = idx;
   renderFlyerSlidesStrip();
 };
 
-window.addCurrentCanvasAsNewSlide = function() {
+window.addCurrentCanvasAsNewSlide = function () {
   const canvas = document.getElementById('poster-canvas');
   if (!canvas) return;
 
@@ -6934,7 +6938,7 @@ window.addCurrentCanvasAsNewSlide = function() {
   showAdminToast('Slide Baru Ditambahkan!', `Total saat ini: ${currentFlyerSlides.length} gambar flyer. Pengunjung portal lowongan akan menikmati slider otomatis yang bergulir halus!`, 'success');
 };
 
-window.handleExtraFlyerUpload = function(event) {
+window.handleExtraFlyerUpload = function (event) {
   const files = event.target.files;
   if (!files || files.length === 0) return;
 
@@ -6961,7 +6965,7 @@ window.handleExtraFlyerUpload = function(event) {
   event.target.value = '';
 };
 
-window.deleteFlyerSlide = function(idx, event) {
+window.deleteFlyerSlide = function (idx, event) {
   if (event) event.stopPropagation();
   if (currentFlyerSlides.length <= 1) {
     alert('Minimal harus ada 1 flyer untuk lowongan ini.');
@@ -6986,19 +6990,19 @@ window.deleteFlyerSlide = function(idx, event) {
 function getPublicJobPageUrl(jobId) {
   // If running on localhost or local network, ALWAYS default to production domain https://job-portal-194.pages.dev
   // so barcodes and flyers created on localhost scan directly to the online website!
-  const isLocal = window.location.hostname === 'localhost' || 
-                  window.location.hostname === '127.0.0.1' || 
-                  window.location.hostname.endsWith('.local') ||
-                  window.location.hostname.startsWith('192.168.') ||
-                  window.location.hostname.startsWith('10.');
+  const isLocal = window.location.hostname === 'localhost' ||
+    window.location.hostname === '127.0.0.1' ||
+    window.location.hostname.endsWith('.local') ||
+    window.location.hostname.startsWith('192.168.') ||
+    window.location.hostname.startsWith('10.');
 
   const origin = isLocal ? 'https://job-portal-194.pages.dev' : window.location.origin;
   let basePath = isLocal ? '/' : window.location.pathname.replace(/\/admin(\.html)?$/i, '/').replace(/\/admin\/.*$/i, '/');
   if (!basePath.endsWith('/')) {
     basePath += '/';
   }
-  let cleanId = (jobId !== undefined && jobId !== null && String(jobId).trim() !== '') 
-    ? String(jobId).replace(/^db_/, '').trim() 
+  let cleanId = (jobId !== undefined && jobId !== null && String(jobId).trim() !== '')
+    ? String(jobId).replace(/^db_/, '').trim()
     : '';
 
   if (!cleanId) {
@@ -7015,7 +7019,7 @@ window.getPublicJobPageUrl = getPublicJobPageUrl;
 // -------------------------------------------------------------
 // OPEN POSTER STUDIO MODAL
 // -------------------------------------------------------------
-window.openPosterStudioFromOfficialIndex = function(index, isPublishIntent = false) {
+window.openPosterStudioFromOfficialIndex = function (index, isPublishIntent = false) {
   const job = currentOfficialFilteredJobs[index];
   if (!job) return;
 
@@ -7046,7 +7050,7 @@ window.openPosterStudioFromOfficialIndex = function(index, isPublishIntent = fal
   }, isPublishIntent);
 };
 
-window.openPosterStudioFromExistingId = function(jobId) {
+window.openPosterStudioFromExistingId = function (jobId) {
   const job = adminJobs.find(j => Number(j.id) === Number(jobId));
   if (!job) return;
 
@@ -7065,7 +7069,7 @@ window.openPosterStudioFromExistingId = function(jobId) {
     try {
       const parsed = JSON.parse(val);
       if (Array.isArray(parsed)) return parsed;
-    } catch (e) {}
+    } catch (e) { }
     return String(val).split(/\r?\n/).map(s => s.trim()).filter(Boolean);
   };
 
@@ -7078,9 +7082,9 @@ window.openPosterStudioFromExistingId = function(jobId) {
   if (formattedDeadline && /^\d{4}-\d{2}-\d{2}$/.test(formattedDeadline)) {
     try {
       const [y, m, d] = formattedDeadline.split('-');
-      const months = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+      const months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
       formattedDeadline = `${parseInt(d, 10)} ${months[parseInt(m, 10) - 1]} ${y}`;
-    } catch (e) {}
+    } catch (e) { }
   }
 
   openPosterStudio({
@@ -7141,7 +7145,7 @@ function openPosterStudio(jobData, isPublishIntent = false) {
     const rawLoc = String(jobData.location || '').trim();
     locInp.value = (rawLoc && rawLoc.toLowerCase() !== 'indonesia') ? rawLoc : '';
   }
-  
+
   const contacts = extractJobContacts(jobData);
   const emailVal = contacts.email || jobData.email || '';
   const waVal = contacts.whatsapp || jobData.whatsapp || '';
@@ -7164,9 +7168,9 @@ function openPosterStudio(jobData, isPublishIntent = false) {
   if (initialDeadline && /^\d{4}-\d{2}-\d{2}$/.test(initialDeadline)) {
     try {
       const [y, m, d] = initialDeadline.split('-');
-      const months = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+      const months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
       initialDeadline = `${parseInt(d, 10)} ${months[parseInt(m, 10) - 1]} ${y}`;
-    } catch (e) {}
+    } catch (e) { }
   }
   // Keep deadline optional when sourced from Scout or left open without explicit closing date
   if (/^(aktif\s*(real-?time|terbit\s*di\s*web|di\s*portal)|pendaftaran\s*terbuka|tanpa\s*batas.*)$/i.test(initialDeadline)) {
@@ -7296,7 +7300,7 @@ function openPosterStudio(jobData, isPublishIntent = false) {
 }
 window.openPosterStudio = openPosterStudio;
 
-window.closePosterStudioModal = function() {
+window.closePosterStudioModal = function () {
   const modal = document.getElementById('poster-studio-modal');
   if (modal) {
     modal.classList.remove('active');
@@ -7865,13 +7869,13 @@ function renderPosterCanvas() {
     const activeList = (parsedReqs.length > 0)
       ? parsedReqs
       : (parsedResps.length > 0 ? parsedResps : [
-          'Pendidikan minimal SMA/SMK sederajat',
-          'Freshgraduate dipersilahkan apply',
-          'Teliti, disiplin dan bertanggung jawab terhadap pekerjaan',
-          'Bersedia bekerja shifting',
-          'Memahami K3 dan 5R',
-          'Bersedia ditempatkan sesuai kebutuhan operasional'
-        ]);
+        'Pendidikan minimal SMA/SMK sederajat',
+        'Freshgraduate dipersilahkan apply',
+        'Teliti, disiplin dan bertanggung jawab terhadap pekerjaan',
+        'Bersedia bekerja shifting',
+        'Memahami K3 dan 5R',
+        'Bersedia ditempatkan sesuai kebutuhan operasional'
+      ]);
 
     // 7. BOTTOM-LEFT APPLICATION CARD COORDINATES (for collision-free auto-fit)
     const appBoxX = 56;
@@ -8249,7 +8253,7 @@ function renderPosterCanvas() {
       const thumbImg = document.querySelectorAll('.flyer-slide-thumb img')[activeFlyerSlideIndex];
       if (thumbImg) thumbImg.src = currentDataUrl;
     }
-  } catch (e) {}
+  } catch (e) { }
 }
 
 // Helper: draw clean vector Map Pin + Placement Location pill on Poster Canvas (zero clipping/collision)
@@ -8560,7 +8564,7 @@ function copyPosterToClipboard() {
 // -------------------------------------------------------------
 // JADIKAN CANVAS POSTER STUDIO SEBAGAI FOTO SAMPUL KARTU
 // -------------------------------------------------------------
-window.setStudioCanvasAsCover = function() {
+window.setStudioCanvasAsCover = function () {
   const canvas = document.getElementById('poster-canvas');
   if (!canvas) return;
   const dataUrl = exportCanvasOptimizedDataUrl(canvas, 1080, 0.85);
@@ -8581,7 +8585,7 @@ window.setStudioCanvasAsCover = function() {
 // -------------------------------------------------------------
 // TERBITKAN LOWONGAN LANGSUNG DARI STUDIO DENGAN SEMUA SLIDE FLYER
 // -------------------------------------------------------------
-window.publishJobFromStudio = async function() {
+window.publishJobFromStudio = async function () {
   const canvas = document.getElementById('poster-canvas');
   if (!canvas) return;
 
@@ -8794,7 +8798,7 @@ window.publishJobFromStudio = async function() {
             safeLocalSet('kerja_admin_jobs_cache_v3', JSON.stringify(adminJobs));
             safeSessionSet('kerja_admin_jobs_cache', JSON.stringify(adminJobs));
             broadcastPublicJobsSync(adminJobs);
-          } catch (e) {}
+          } catch (e) { }
           renderAdminJobsTable();
         }
       }
@@ -8863,7 +8867,7 @@ window.publishJobFromStudio = async function() {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json', ...(token ? { 'Authorization': `Bearer ${token}` } : {}) },
             body: JSON.stringify({ poster_image: syncedFlyer, flyer_images: optimizedSlides })
-          }).catch(() => {});
+          }).catch(() => { });
         }
       }
     }
@@ -8915,7 +8919,7 @@ window.publishJobFromStudio = async function() {
 // -------------------------------------------------------------
 // SAVE POSTER CHANGES (TO DATABASE OR TO UPLOAD FORM)
 // -------------------------------------------------------------
-window.savePosterChangesToJob = async function() {
+window.savePosterChangesToJob = async function () {
   const canvas = document.getElementById('poster-canvas');
   if (!canvas) return;
 
@@ -9117,7 +9121,7 @@ window.savePosterChangesToJob = async function() {
           safeLocalSet('kerja_admin_jobs_cache_v3', JSON.stringify(adminJobs));
           safeSessionSet('kerja_admin_jobs_cache', JSON.stringify(adminJobs));
           broadcastPublicJobsSync(adminJobs);
-        } catch (e) {}
+        } catch (e) { }
         renderAdminJobsTable();
       }
 
@@ -9468,7 +9472,7 @@ function setupOfficialVacancyGenerator() {
   });
 
   // Quick-add custom placement location directly into Master Data from Upload / Edit / Poster Studio
-  window.quickAddLocationToMaster = async function(inputId) {
+  window.quickAddLocationToMaster = async function (inputId) {
     const inp = document.getElementById(inputId);
     const val = (inp ? inp.value : '').trim();
     if (!val) {
@@ -9609,7 +9613,7 @@ function setMasterData(data) {
     };
     try {
       safeSessionSet('kerja_admin_master_data', JSON.stringify(currentMasterData));
-    } catch (e) {}
+    } catch (e) { }
   }
 }
 
@@ -9625,7 +9629,7 @@ async function loadMasterData() {
         populateMasterSelectOptions();
       }
     }
-  } catch (e) {}
+  } catch (e) { }
 
   let loaded = false;
 
@@ -9651,7 +9655,7 @@ async function loadMasterData() {
           loaded = true;
         }
       }
-    } catch (e) {}
+    } catch (e) { }
   }
 
   // 4. Default fallback if still empty
@@ -9771,7 +9775,7 @@ function setupMasterData() {
             const { data: rows } = await sbClient.from('jobs').select('id, description').eq('status', 'system_master_data').limit(1);
             let masterObj = currentMasterData || JSON.parse(JSON.stringify(DEFAULT_MASTER_DATA));
             if (rows && rows.length > 0 && rows[0].description) {
-              try { masterObj = JSON.parse(rows[0].description); } catch (e) {}
+              try { masterObj = JSON.parse(rows[0].description); } catch (e) { }
             }
             if (!Array.isArray(masterObj[key])) masterObj[key] = [];
             const exists = masterObj[key].some(i => (i.name || '').toLowerCase() === val.toLowerCase());
@@ -9860,7 +9864,7 @@ function setupMasterData() {
               setMasterData(DEFAULT_MASTER_DATA);
             }
           }
-        } catch (e) {}
+        } catch (e) { }
       }
 
       if (resetDone) {
@@ -9874,7 +9878,7 @@ function setupMasterData() {
   }
 }
 
-window.deleteMasterItem = async function(typeKey, id, name) {
+window.deleteMasterItem = async function (typeKey, id, name) {
   if (!confirm(`Hapus "${name}" dari ${typeKey}?`)) return;
   const token = getAdminToken();
   let deleted = false;
@@ -9882,7 +9886,7 @@ window.deleteMasterItem = async function(typeKey, id, name) {
 
   const normalizedKey = (typeKey === 'categories' || typeKey === 'category') ? 'categories'
     : (typeKey === 'job_types' || typeKey === 'job_type' ? 'job_types'
-    : (typeKey === 'experience_levels' || typeKey === 'experience_level' ? 'experience_levels' : 'locations'));
+      : (typeKey === 'experience_levels' || typeKey === 'experience_level' ? 'experience_levels' : 'locations'));
 
   try {
     const { ok, data: json } = await safeFetchJson(getApiEndpoint('/api/master-data'), {
@@ -9925,7 +9929,7 @@ window.deleteMasterItem = async function(typeKey, id, name) {
           }
         }
       }
-    } catch (e) {}
+    } catch (e) { }
   }
 
   if (deleted) {
@@ -10158,7 +10162,7 @@ function setupCvSettings() {
           const { data: existingRows } = await sbClient.from('jobs').select('id, description').eq('status', 'system_settings').limit(1);
           if (existingRows && existingRows.length > 0) {
             let prev = {};
-            try { prev = JSON.parse(existingRows[0].description || '{}') || {}; } catch (pe) {}
+            try { prev = JSON.parse(existingRows[0].description || '{}') || {}; } catch (pe) { }
             const merged = { ...prev, ...payload };
             const { error: patchErr } = await sbClient.from('jobs').update({
               description: JSON.stringify(merged),
@@ -10200,7 +10204,7 @@ function setupCvSettings() {
             bc.close();
           }
           localStorage.setItem('kerjahub_settings_sync', JSON.stringify(payload));
-        } catch (be) {}
+        } catch (be) { }
 
         alert('Berhasil! Pengaturan WhatsApp CV & link media sosial (Instagram / TikTok) sudah disimpan dan langsung aktif di web user.');
       } else {
@@ -10505,18 +10509,18 @@ function updateBioItemThumbPreview() {
     : '<i class="fa-solid fa-image"></i>';
 }
 
-window.clearBioAvatar = function() {
+window.clearBioAvatar = function () {
   bioLinksState.profile.avatar = '';
   renderBioProfileInputs();
   renderBioLivePreview();
 };
 
-window.clearBioItemThumb = function() {
+window.clearBioItemThumb = function () {
   bioItemDraftThumb = '';
   updateBioItemThumbPreview();
 };
 
-window.openBioLinkItemForm = function(editIdx = -1) {
+window.openBioLinkItemForm = function (editIdx = -1) {
   const panel = document.getElementById('bio-link-form-panel');
   const titleHeading = document.getElementById('bio-item-form-title');
   const idxInput = document.getElementById('bio-item-edit-index');
@@ -10539,12 +10543,12 @@ window.openBioLinkItemForm = function(editIdx = -1) {
   }
 };
 
-window.closeBioLinkItemForm = function() {
+window.closeBioLinkItemForm = function () {
   const panel = document.getElementById('bio-link-form-panel');
   if (panel) panel.style.display = 'none';
 };
 
-window.applyBioLinkItemForm = function() {
+window.applyBioLinkItemForm = function () {
   const idx = parseInt(document.getElementById('bio-item-edit-index')?.value || '-1', 10);
   const title = (document.getElementById('bio-item-title')?.value || '').trim();
   let url = (document.getElementById('bio-item-url')?.value || '').trim();
@@ -10589,7 +10593,7 @@ window.applyBioLinkItemForm = function() {
   renderBioLivePreview();
 };
 
-window.moveBioLinkItem = function(idx, delta) {
+window.moveBioLinkItem = function (idx, delta) {
   const target = idx + delta;
   if (target < 0 || target >= bioLinksState.links.length) return;
   const copy = [...bioLinksState.links];
@@ -10600,14 +10604,14 @@ window.moveBioLinkItem = function(idx, delta) {
   renderBioLivePreview();
 };
 
-window.toggleBioLinkActive = function(idx) {
+window.toggleBioLinkActive = function (idx) {
   if (!bioLinksState.links[idx]) return;
   bioLinksState.links[idx].active = bioLinksState.links[idx].active === false ? true : false;
   renderBioAdminLinksList();
   renderBioLivePreview();
 };
 
-window.deleteBioLinkItem = function(idx) {
+window.deleteBioLinkItem = function (idx) {
   const item = bioLinksState.links[idx];
   if (!item) return;
   if (!confirm(`Hapus link "${item.title}" dari halaman Link Bio?`)) return;
@@ -10616,7 +10620,7 @@ window.deleteBioLinkItem = function(idx) {
   renderBioLivePreview();
 };
 
-window.copyBioPublicUrl = function() {
+window.copyBioPublicUrl = function () {
   const fullUrl = getBioPublicFullUrl();
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(fullUrl).then(() => {
@@ -10627,7 +10631,7 @@ window.copyBioPublicUrl = function() {
   }
 };
 
-window.loadBioLinksAdmin = async function() {
+window.loadBioLinksAdmin = async function () {
   bindBioLinksEventsOnce();
   const fullUrl = getBioPublicFullUrl();
   const urlTxt = document.getElementById('bio-public-url-text');
@@ -10658,7 +10662,7 @@ window.loadBioLinksAdmin = async function() {
   }
 };
 
-window.saveBioLinksConfig = async function() {
+window.saveBioLinksConfig = async function () {
   syncBioProfileFromInputs();
   const btn = document.getElementById('btn-save-bio-links');
   const origHtml = btn ? btn.innerHTML : '';
@@ -10680,7 +10684,7 @@ window.saveBioLinksConfig = async function() {
 
     if (res.ok && res.data && res.data.data) {
       bioLinksState = res.data.data;
-      try { localStorage.setItem('kitakerja_bio_links_cache_v1', JSON.stringify(res.data.data)); } catch (e) {}
+      try { localStorage.setItem('kitakerja_bio_links_cache_v1', JSON.stringify(res.data.data)); } catch (e) { }
       renderBioProfileInputs();
       renderBioAdminLinksList();
       renderBioLivePreview();
@@ -10695,5 +10699,553 @@ window.saveBioLinksConfig = async function() {
       btn.disabled = false;
       btn.innerHTML = origHtml;
     }
+  }
+};
+
+// ==============================================================
+// KARIRTRACK APP: PROMOS, BRANDING, APK OTA & DOWNLOAD TRACKING
+// ==============================================================
+let karirTrackState = {
+  branding: {
+    app_name: 'KarirTrack',
+    splash_tagline: 'Perjalanan karier dalam genggaman.',
+    splash_logo_url: '',
+    launcher_logo_url: ''
+  },
+  apk: {
+    version_name: '1.5.2',
+    version_code: 17,
+    download_url: '',
+    release_notes: '',
+    force_update: false
+  },
+  promos: []
+};
+let karirTrackStats = { total_downloads: 0, unique_devices: 0, devices: [], recent: [] };
+let karirTrackEventsBound = false;
+
+function getKarirTrackJakartaToday() {
+  const d = new Date(Date.now() + 7 * 60 * 60 * 1000);
+  return d.toISOString().slice(0, 10);
+}
+
+function getKarirTrackPromoStatus(promo) {
+  const todayStr = getKarirTrackJakartaToday();
+  if (!promo || promo.active === false) {
+    return { label: 'Nonaktif', bg: '#f1f5f9', color: '#475569', activeToday: false };
+  }
+  if (promo.start_date && todayStr < promo.start_date) {
+    return { label: 'Terjadwal', bg: '#fef3c7', color: '#92400e', activeToday: false };
+  }
+  if (promo.end_date && todayStr > promo.end_date) {
+    return { label: 'Berakhir', bg: '#fee2e2', color: '#991b1b', activeToday: false };
+  }
+  return { label: 'Tayang Hari Ini', bg: '#d1fae5', color: '#065f46', activeToday: true };
+}
+
+function readKarirTrackImageFile(file, maxDim = 1080) {
+  return new Promise((resolve, reject) => {
+    if (!file || !file.type || !file.type.startsWith('image/')) {
+      reject(new Error('Pilih file gambar yang valid.'));
+      return;
+    }
+    if (file.type === 'image/png' && file.size <= 450 * 1024) {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('Gagal membaca gambar PNG.'));
+      reader.readAsDataURL(file);
+      return;
+    }
+    compressImageFileToDataUrl(file, maxDim, 0.84).then(resolve).catch(reject);
+  });
+}
+
+function bindKarirTrackEventsOnce() {
+  if (karirTrackEventsBound) return;
+  karirTrackEventsBound = true;
+
+  const promoImgInput = document.getElementById('kt-promo-img-file');
+  if (promoImgInput) {
+    promoImgInput.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const dataUrl = await readKarirTrackImageFile(file, 1080);
+        const urlEl = document.getElementById('kt-promo-img-url');
+        if (urlEl) urlEl.value = dataUrl;
+        updateKarirTrackPromoImgPreview(dataUrl);
+      } catch (err) {
+        alert(err.message || 'Gagal memuat gambar promo.');
+      } finally {
+        e.target.value = '';
+      }
+    });
+  }
+
+  ['splash', 'launcher'].forEach(kind => {
+    const input = document.getElementById(`kt-${kind}-logo-file`);
+    if (!input) return;
+    input.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const dataUrl = await readKarirTrackImageFile(file, 512);
+        const urlEl = document.getElementById(`kt-${kind}-logo-url`);
+        if (urlEl) urlEl.value = dataUrl;
+        updateKarirTrackLogoPreview(kind, dataUrl);
+      } catch (err) {
+        alert(err.message || 'Gagal memuat logo.');
+      } finally {
+        e.target.value = '';
+      }
+    });
+  });
+
+  const apkInput = document.getElementById('kt-apk-file-input');
+  if (apkInput) {
+    const formatUploadSize = (bytes) => {
+      if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+      return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+    };
+
+    const uploadWithProgress = ({ url, method, headers = {}, body, onProgress }) => new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open(method, url, true);
+      Object.entries(headers).forEach(([k, v]) => {
+        if (v !== undefined && v !== null) xhr.setRequestHeader(k, v);
+      });
+      xhr.upload.onprogress = (ev) => {
+        if (ev.lengthComputable && typeof onProgress === 'function') {
+          onProgress(ev.loaded, ev.total);
+        }
+      };
+      xhr.onload = () => {
+        let parsed = {};
+        try { parsed = JSON.parse(xhr.responseText || '{}'); } catch (_) {}
+        resolve({ ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status, data: parsed, text: xhr.responseText || '' });
+      };
+      xhr.onerror = () => reject(new Error('Koneksi terputus saat mengunggah file APK.'));
+      xhr.ontimeout = () => reject(new Error('Upload APK timeout. Periksa koneksi internet Anda.'));
+      xhr.timeout = 180000;
+      xhr.send(body);
+    });
+
+    apkInput.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const statusEl = document.getElementById('kt-apk-upload-status');
+      const btn = document.getElementById('btn-kt-upload-apk');
+      if (btn) btn.disabled = true;
+      const totalLabel = formatUploadSize(file.size);
+      if (statusEl) statusEl.textContent = `Menyiapkan upload ${file.name} (${totalLabel})...`;
+
+      try {
+        const token = getAdminToken();
+        let finalUrl = '';
+
+        // 1. Fast Direct Upload (1 hop: Browser -> Supabase Storage via Signed Upload URL, zero Worker bottleneck)
+        const signRes = await fetch(getApiEndpoint('/api/admin/karirtrack/apk-upload-url'), {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+          },
+          body: JSON.stringify({
+            filename: file.name,
+            size: file.size,
+            contentType: file.type || 'application/vnd.android.package-archive'
+          })
+        });
+        const signData = await signRes.json().catch(() => ({}));
+
+        if (signRes.ok && signData.success && signData.signedUrl) {
+          const putRes = await uploadWithProgress({
+            url: signData.signedUrl,
+            method: 'PUT',
+            headers: {
+              'Content-Type': signData.contentType || 'application/vnd.android.package-archive',
+              'x-upsert': 'true'
+            },
+            body: file,
+            onProgress: (loaded, total) => {
+              const pct = Math.min(100, Math.round((loaded / total) * 100));
+              if (statusEl) {
+                statusEl.textContent = `Mengunggah ${pct}% (${formatUploadSize(loaded)} / ${formatUploadSize(total)})...`;
+              }
+            }
+          });
+          if (!putRes.ok) {
+            throw new Error(putRes.data?.message || putRes.data?.error || `Upload langsung gagal (${putRes.status})`);
+          }
+          finalUrl = signData.full_url || signData.publicUrl || signData.proxy_url || '';
+        } else {
+          // 2. Fallback to Worker multipart endpoint with live progress
+          const fd = new FormData();
+          fd.append('file', file);
+          const upRes = await uploadWithProgress({
+            url: getApiEndpoint('/api/admin/karirtrack/upload-apk'),
+            method: 'POST',
+            headers: token ? { 'Authorization': `Bearer ${token}` } : {},
+            body: fd,
+            onProgress: (loaded, total) => {
+              const pct = Math.min(100, Math.round((loaded / total) * 100));
+              if (statusEl) {
+                statusEl.textContent = pct >= 100
+                  ? `Menyimpan ke Storage (${totalLabel})...`
+                  : `Mengunggah ${pct}% (${formatUploadSize(loaded)} / ${formatUploadSize(total)})...`;
+              }
+            }
+          });
+          if (!upRes.ok || !upRes.data?.success) {
+            throw new Error(upRes.data?.error || `Upload gagal (${upRes.status})`);
+          }
+          finalUrl = upRes.data.full_url || upRes.data.url || '';
+        }
+
+        const dlInput = document.getElementById('kt-apk-download-url');
+        if (dlInput) dlInput.value = finalUrl;
+        if (statusEl) statusEl.textContent = `Berhasil (${totalLabel})`;
+        showAdminToast('APK Terunggah!', 'File APK berhasil disimpan. Klik Simpan & Tayangkan untuk mengaktifkan versi baru.', 'success');
+      } catch (err) {
+        if (statusEl) statusEl.textContent = 'Gagal upload';
+        alert('Upload APK gagal: ' + (err.message || 'Pastikan bucket uploads di Supabase siap atau taruh APK di folder public/downloads/.'));
+      } finally {
+        if (btn) btn.disabled = false;
+        e.target.value = '';
+      }
+    });
+  }
+}
+
+window.updateKarirTrackPromoImgPreview = function (url) {
+  const box = document.getElementById('kt-promo-img-preview');
+  if (!box) return;
+  const clean = String(url || '').trim();
+  box.innerHTML = clean
+    ? `<img src="${escapeHtml(clean)}" alt="Preview" style="width:100%;height:100%;object-fit:cover;">`
+    : 'Preview';
+};
+
+window.clearKarirTrackPromoImage = function () {
+  const urlEl = document.getElementById('kt-promo-img-url');
+  if (urlEl) urlEl.value = '';
+  updateKarirTrackPromoImgPreview('');
+};
+
+window.updateKarirTrackLogoPreview = function (kind, url) {
+  const box = document.getElementById(`kt-${kind}-logo-preview`);
+  if (!box) return;
+  const clean = String(url || '').trim();
+  box.innerHTML = clean
+    ? `<img src="${escapeHtml(clean)}" alt="Logo ${kind}" style="width:100%;height:100%;object-fit:contain;padding:4px;">`
+    : 'Default';
+};
+
+window.clearKarirTrackBrandLogo = function (kind) {
+  const urlEl = document.getElementById(`kt-${kind}-logo-url`);
+  if (urlEl) urlEl.value = '';
+  updateKarirTrackLogoPreview(kind, '');
+};
+
+window.openKarirTrackPromoForm = function (idx = -1) {
+  const box = document.getElementById('kt-promo-form-box');
+  if (!box) return;
+  const isEdit = idx >= 0 && karirTrackState.promos[idx];
+  const item = isEdit ? karirTrackState.promos[idx] : {
+    title: '',
+    badge: 'Promo',
+    message: '',
+    image_url: '',
+    link_url: '',
+    start_date: getKarirTrackJakartaToday(),
+    end_date: '',
+    active: true
+  };
+  document.getElementById('kt-promo-edit-idx').value = String(isEdit ? idx : -1);
+  document.getElementById('kt-promo-form-title').textContent = isEdit ? 'Edit Promo' : 'Tambah Promo Baru';
+  document.getElementById('kt-promo-img-url').value = item.image_url || '';
+  updateKarirTrackPromoImgPreview(item.image_url || '');
+  document.getElementById('kt-promo-title').value = item.title || '';
+  document.getElementById('kt-promo-badge').value = item.badge || 'Promo';
+  document.getElementById('kt-promo-message').value = item.message || '';
+  document.getElementById('kt-promo-link').value = item.link_url || '';
+  document.getElementById('kt-promo-start').value = item.start_date || '';
+  document.getElementById('kt-promo-end').value = item.end_date || '';
+  document.getElementById('kt-promo-active').checked = item.active !== false;
+  box.style.display = 'block';
+  box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+};
+
+window.closeKarirTrackPromoForm = function () {
+  const box = document.getElementById('kt-promo-form-box');
+  if (box) box.style.display = 'none';
+};
+
+function readPendingKarirTrackPromoForm() {
+  const box = document.getElementById('kt-promo-form-box');
+  if (!box || box.style.display === 'none') return null;
+  const idx = parseInt(document.getElementById('kt-promo-edit-idx')?.value || '-1', 10);
+  const title = (document.getElementById('kt-promo-title')?.value || '').trim();
+  const message = (document.getElementById('kt-promo-message')?.value || '').trim();
+  const imageUrl = (document.getElementById('kt-promo-img-url')?.value || '').trim();
+  const linkUrl = (document.getElementById('kt-promo-link')?.value || '').trim();
+  const badge = (document.getElementById('kt-promo-badge')?.value || '').trim() || 'Promo';
+  const startDate = document.getElementById('kt-promo-start')?.value || '';
+  const endDate = document.getElementById('kt-promo-end')?.value || '';
+  const active = Boolean(document.getElementById('kt-promo-active')?.checked);
+  return { idx, title, message, imageUrl, linkUrl, badge, startDate, endDate, active };
+}
+
+function applyKarirTrackPromoDraft(draft, { silentEmpty = false } = {}) {
+  if (!draft) return true;
+  const { idx, title, message, imageUrl, linkUrl, badge, startDate, endDate, active } = draft;
+  if (!title && !message && !imageUrl) {
+    if (silentEmpty) return true;
+    alert('Isi minimal judul, pesan, atau gambar promo.');
+    return false;
+  }
+  if (startDate && endDate && endDate < startDate) {
+    alert('Tanggal berakhir tidak boleh lebih awal dari tanggal posting.');
+    return false;
+  }
+  if (!Array.isArray(karirTrackState.promos)) karirTrackState.promos = [];
+  const prev = (idx >= 0 && karirTrackState.promos[idx]) ? karirTrackState.promos[idx] : null;
+  const record = {
+    id: prev?.id || `promo_${Date.now().toString(36)}`,
+    title,
+    message,
+    image_url: imageUrl,
+    link_url: linkUrl,
+    badge,
+    start_date: startDate,
+    end_date: endDate,
+    active,
+    created_at: prev?.created_at || new Date().toISOString()
+  };
+
+  if (idx >= 0 && karirTrackState.promos[idx]) {
+    karirTrackState.promos[idx] = record;
+  } else {
+    karirTrackState.promos.unshift(record);
+  }
+  closeKarirTrackPromoForm();
+  renderKarirTrackAdminUi();
+  return true;
+}
+
+window.commitKarirTrackPromoForm = async function () {
+  const draft = readPendingKarirTrackPromoForm();
+  if (!applyKarirTrackPromoDraft(draft, { silentEmpty: false })) return;
+  await saveKarirTrackAdmin({ skipPendingPromoForm: true });
+};
+
+window.moveKarirTrackPromo = async function (idx, delta) {
+  const target = idx + delta;
+  if (target < 0 || target >= karirTrackState.promos.length) return;
+  const copy = [...karirTrackState.promos];
+  const [moved] = copy.splice(idx, 1);
+  copy.splice(target, 0, moved);
+  karirTrackState.promos = copy;
+  renderKarirTrackAdminUi();
+  await saveKarirTrackAdmin({ skipPendingPromoForm: true });
+};
+
+window.toggleKarirTrackPromo = async function (idx) {
+  if (!karirTrackState.promos[idx]) return;
+  karirTrackState.promos[idx].active = karirTrackState.promos[idx].active === false;
+  renderKarirTrackAdminUi();
+  await saveKarirTrackAdmin({ skipPendingPromoForm: true });
+};
+
+window.deleteKarirTrackPromo = async function (idx) {
+  const item = karirTrackState.promos[idx];
+  if (!item) return;
+  if (!confirm(`Hapus promo "${item.title || 'Tanpa Judul'}"?`)) return;
+  karirTrackState.promos.splice(idx, 1);
+  renderKarirTrackAdminUi();
+  await saveKarirTrackAdmin({ skipPendingPromoForm: true });
+};
+
+window.copyKarirTrackDownloadUrl = function () {
+  const origin = window.location.origin.startsWith('http') ? window.location.origin : 'https://kitakerja.biz.id';
+  const url = `${origin}/api/karirtrack/download`;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url).then(() => {
+      showAdminToast('Link APK Disalin!', url, 'success');
+    }).catch(() => prompt('Salin link download APK:', url));
+  } else {
+    prompt('Salin link download APK:', url);
+  }
+};
+
+function syncKarirTrackInputsToState() {
+  karirTrackState.branding = {
+    app_name: (document.getElementById('kt-brand-name')?.value || 'KarirTrack').trim() || 'KarirTrack',
+    splash_tagline: (document.getElementById('kt-brand-tagline')?.value || '').trim(),
+    splash_logo_url: (document.getElementById('kt-splash-logo-url')?.value || '').trim(),
+    launcher_logo_url: (document.getElementById('kt-launcher-logo-url')?.value || '').trim()
+  };
+  karirTrackState.apk = {
+    version_name: (document.getElementById('kt-apk-version-name')?.value || '1.5.2').trim() || '1.5.2',
+    version_code: parseInt(document.getElementById('kt-apk-version-code')?.value || '17', 10) || 17,
+    download_url: (document.getElementById('kt-apk-download-url')?.value || '').trim(),
+    release_notes: (document.getElementById('kt-apk-notes')?.value || '').trim(),
+    force_update: Boolean(document.getElementById('kt-apk-force')?.checked)
+  };
+}
+
+function renderKarirTrackAdminUi() {
+  const origin = window.location.origin.startsWith('http') ? window.location.origin : 'https://kitakerja.biz.id';
+  const urlChip = document.getElementById('kt-public-apk-url');
+  if (urlChip) urlChip.textContent = `${origin}/api/karirtrack/download`;
+
+  const promos = Array.isArray(karirTrackState.promos) ? karirTrackState.promos : [];
+  const activeCount = promos.filter(p => getKarirTrackPromoStatus(p).activeToday).length;
+
+  const sideBadge = document.getElementById('sidebar-kt-promos-count');
+  if (sideBadge) sideBadge.textContent = String(activeCount);
+  const kpiPromos = document.getElementById('kt-stat-active-promos');
+  if (kpiPromos) kpiPromos.textContent = String(activeCount);
+  const kpiApk = document.getElementById('kt-stat-apk-version');
+  if (kpiApk) kpiApk.textContent = `v${karirTrackState.apk?.version_name || '1.5.2'} (${karirTrackState.apk?.version_code || 17})`;
+  const kpiTotalDl = document.getElementById('kt-stat-total-downloads');
+  if (kpiTotalDl) kpiTotalDl.textContent = Number(karirTrackStats.total_downloads || 0).toLocaleString('id-ID');
+  const kpiUniqueDev = document.getElementById('kt-stat-unique-devices');
+  if (kpiUniqueDev) kpiUniqueDev.textContent = Number(karirTrackStats.unique_devices || 0).toLocaleString('id-ID');
+
+  // Branding & APK inputs
+  const b = karirTrackState.branding || {};
+  const a = karirTrackState.apk || {};
+  const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v ?? ''; };
+  setVal('kt-brand-name', b.app_name || 'KarirTrack');
+  setVal('kt-brand-tagline', b.splash_tagline || 'Perjalanan karier dalam genggaman.');
+  setVal('kt-splash-logo-url', b.splash_logo_url || '');
+  setVal('kt-launcher-logo-url', b.launcher_logo_url || '');
+  updateKarirTrackLogoPreview('splash', b.splash_logo_url || '');
+  updateKarirTrackLogoPreview('launcher', b.launcher_logo_url || '');
+
+  setVal('kt-apk-version-name', a.version_name || '1.5.2');
+  setVal('kt-apk-version-code', a.version_code || 17);
+  setVal('kt-apk-download-url', a.download_url || '');
+  setVal('kt-apk-notes', a.release_notes || '');
+  const forceEl = document.getElementById('kt-apk-force');
+  if (forceEl) forceEl.checked = Boolean(a.force_update);
+
+  // Promos list
+  const listEl = document.getElementById('kt-promos-list');
+  if (listEl) {
+    if (promos.length === 0) {
+      listEl.innerHTML = '<div style="text-align:center; padding:24px; color:#64748b; font-size:0.84rem; border:1px dashed #cbd5e1; border-radius:12px;">Belum ada promo. Saat kosong, KarirTrack otomatis menampilkan <strong>logo default KarirTrack</strong> di Pengaturan.</div>';
+    } else {
+      listEl.innerHTML = promos.map((p, idx) => {
+        const st = getKarirTrackPromoStatus(p);
+        const dateLabel = [p.start_date ? `Mulai ${p.start_date}` : '', p.end_date ? `s/d ${p.end_date}` : ''].filter(Boolean).join(' ') || 'Tanpa batas tanggal';
+        return `
+          <div class="bio-admin-link-row ${p.active === false ? 'is-inactive' : ''}" style="align-items:flex-start;">
+            <div class="bio-row-thumb" style="width:64px; height:48px; border-radius:8px; overflow:hidden; flex-shrink:0;">
+              ${p.image_url ? `<img src="${escapeHtml(p.image_url)}" alt="" style="width:100%;height:100%;object-fit:cover;">` : '<i class="fa-solid fa-image"></i>'}
+            </div>
+            <div class="bio-row-info" style="min-width:0; flex:1;">
+              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                <span style="font-size:0.7rem; font-weight:700; padding:2px 8px; border-radius:999px; background:${st.bg}; color:${st.color};">${st.label}</span>
+                <span style="font-size:0.7rem; font-weight:700; padding:2px 7px; border-radius:999px; background:#e0f2fe; color:#0369a1;">${escapeHtml(p.badge || 'Promo')}</span>
+                <span class="bio-row-title" style="margin:0;">${escapeHtml(p.title || 'Promo Tanpa Judul')}</span>
+              </div>
+              <div style="font-size:0.78rem; color:#475569; margin-top:3px; line-height:1.35;">${escapeHtml(p.message || '-')}</div>
+              <div class="bio-row-meta" style="margin-top:4px;">
+                <span><i class="fa-regular fa-calendar"></i> ${escapeHtml(dateLabel)}</span>
+                ${p.link_url ? `<span>&middot;</span><span style="color:#0284c7;">${escapeHtml(p.link_url)}</span>` : ''}
+              </div>
+            </div>
+            <div class="bio-row-actions">
+              <button type="button" class="bio-row-btn" onclick="moveKarirTrackPromo(${idx}, -1)" title="Naikkan" ${idx === 0 ? 'disabled style="opacity:0.4;"' : ''}><i class="fa-solid fa-arrow-up"></i></button>
+              <button type="button" class="bio-row-btn" onclick="moveKarirTrackPromo(${idx}, 1)" title="Turunkan" ${idx === promos.length - 1 ? 'disabled style="opacity:0.4;"' : ''}><i class="fa-solid fa-arrow-down"></i></button>
+              <button type="button" class="bio-row-btn" onclick="toggleKarirTrackPromo(${idx})" title="${p.active === false ? 'Aktifkan' : 'Nonaktifkan'}"><i class="fa-solid ${p.active === false ? 'fa-eye-slash' : 'fa-eye'}" style="color:${p.active === false ? '#94a3b8' : '#059669'};"></i></button>
+              <button type="button" class="bio-row-btn" onclick="openKarirTrackPromoForm(${idx})" title="Edit"><i class="fa-solid fa-pen"></i></button>
+              <button type="button" class="bio-row-btn danger" onclick="deleteKarirTrackPromo(${idx})" title="Hapus"><i class="fa-solid fa-trash-can"></i></button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+  }
+
+  // Download tracking table
+  const tbody = document.getElementById('kt-downloads-tbody');
+  if (tbody) {
+    const devs = Array.isArray(karirTrackStats.devices) ? karirTrackStats.devices : [];
+    if (devs.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="5" style="padding:14px; text-align:center; color:#64748b;">Belum ada perangkat yang mengunduh APK lewat link tracking.</td></tr>';
+    } else {
+      tbody.innerHTML = devs.slice(0, 100).map(d => {
+        const dt = d.last_at ? new Date(d.last_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : '-';
+        return `
+          <tr style="border-bottom:1px solid #f1f5f9;">
+            <td style="padding:8px; font-family:monospace; font-weight:700; color:#0f172a;">${escapeHtml(d.device_id || '-')}</td>
+            <td style="padding:8px;"><span style="background:#d1fae5; color:#065f46; font-weight:700; padding:2px 8px; border-radius:999px;">${Number(d.downloads || 0)}x</span></td>
+            <td style="padding:8px;">${escapeHtml(d.last_version || '-')}</td>
+            <td style="padding:8px;">${escapeHtml(d.source || 'web')}</td>
+            <td style="padding:8px; color:#64748b;">${escapeHtml(dt)}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+  }
+}
+
+window.loadKarirTrackAdmin = async function () {
+  bindKarirTrackEventsOnce();
+  try {
+    const token = getAdminToken();
+    const res = await safeFetchJson(getApiEndpoint(`/api/admin/karirtrack?_t=${Date.now()}`), {
+      headers: token ? { 'Authorization': `Bearer ${token}` } : {}
+    });
+    if (res.ok && res.data && res.data.success) {
+      karirTrackState = res.data.config || karirTrackState;
+      karirTrackStats = res.data.stats || karirTrackStats;
+    }
+  } catch (err) {
+    console.warn('loadKarirTrackAdmin warning:', err);
+  }
+  renderKarirTrackAdminUi();
+};
+
+window.saveKarirTrackAdmin = async function (options = {}) {
+  if (!options?.skipPendingPromoForm) {
+    const pendingDraft = readPendingKarirTrackPromoForm();
+    if (pendingDraft && (pendingDraft.title || pendingDraft.message || pendingDraft.imageUrl)) {
+      if (!applyKarirTrackPromoDraft(pendingDraft, { silentEmpty: true })) return;
+    }
+  }
+  syncKarirTrackInputsToState();
+  const btns = [
+    document.getElementById('btn-save-karirtrack-top'),
+    document.getElementById('btn-save-karirtrack-bottom'),
+    document.getElementById('btn-kt-commit-promo')
+  ].filter(Boolean);
+  const origHtml = btns.map(b => b.innerHTML);
+  btns.forEach(b => { b.disabled = true; b.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Menyimpan...'; });
+
+  try {
+    const token = getAdminToken();
+    const res = await safeFetchJson(getApiEndpoint('/api/admin/karirtrack'), {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+      },
+      body: JSON.stringify(karirTrackState)
+    });
+    if (res.ok && res.data && res.data.success) {
+      karirTrackState = res.data.config || karirTrackState;
+      renderKarirTrackAdminUi();
+      showAdminToast('KarirTrack Tersimpan!', 'Promo, branding, dan info update APK langsung aktif di Cloudflare.', 'success');
+    } else {
+      alert('Gagal menyimpan KarirTrack: ' + (res.data?.error || res.error?.message || 'Periksa sesi login admin.'));
+    }
+  } catch (err) {
+    alert('Error menyimpan KarirTrack: ' + err.message);
+  } finally {
+    btns.forEach((b, i) => { b.disabled = false; b.innerHTML = origHtml[i]; });
   }
 };

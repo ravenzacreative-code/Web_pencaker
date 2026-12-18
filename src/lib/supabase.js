@@ -883,14 +883,22 @@ async function getRawAnalyticsRecord(env) {
                 data: {
                     jobs: (parsed && typeof parsed.jobs === 'object' && parsed.jobs) ? parsed.jobs : {},
                     site_visitors: Array.isArray(parsed?.site_visitors) ? parsed.site_visitors : [],
-                    total_unique_people: Number(parsed?.total_unique_people || 0)
+                    total_unique_people: Number(parsed?.total_unique_people || 0),
+                    karirtrack_downloads: (parsed && typeof parsed.karirtrack_downloads === 'object' && parsed.karirtrack_downloads)
+                        ? parsed.karirtrack_downloads
+                        : { total_downloads: 0, devices: {}, recent: [] }
                 }
             };
         }
     } catch { /* fallback to empty */ }
     return {
         rowId: null,
-        data: { jobs: {}, site_visitors: [], total_unique_people: 0 }
+        data: {
+            jobs: {},
+            site_visitors: [],
+            total_unique_people: 0,
+            karirtrack_downloads: { total_downloads: 0, devices: {}, recent: [] }
+        }
     };
 }
 
@@ -1297,4 +1305,217 @@ export async function deleteFlyerTheme(env, id) {
         await saveFlyerThemesFallback(env, filtered);
         return filtered;
     }
+}
+
+// ==========================================
+// KARIRTRACK APP: PROMOS, BRANDING, APK OTA & DOWNLOAD TRACKING
+// ==========================================
+export const DEFAULT_KARIRTRACK_CONFIG = {
+    branding: {
+        app_name: 'KarirTrack',
+        splash_tagline: 'Perjalanan karier dalam genggaman.',
+        splash_logo_url: '',
+        launcher_logo_url: ''
+    },
+    apk: {
+        version_name: '1.5.2',
+        version_code: 17,
+        download_url: '',
+        release_notes: '',
+        force_update: false,
+        updated_at: ''
+    },
+    promos: [],
+    updated_at: ''
+};
+
+export function getJakartaDateString() {
+    const now = new Date(Date.now() + 7 * 60 * 60 * 1000);
+    return now.toISOString().slice(0, 10);
+}
+
+function sanitizeKarirTrackUrl(val, { allowRelative = false } = {}) {
+    const raw = String(val || '').trim();
+    if (!raw) return '';
+    if (allowRelative && raw.startsWith('/')) return raw;
+    if (raw.startsWith('data:image/')) return raw;
+    if (/^https?:\/\//i.test(raw)) return raw;
+    return `https://${raw.replace(/^\/+/, '')}`;
+}
+
+function sanitizeIsoDate(val) {
+    const raw = String(val || '').trim().slice(0, 10);
+    return /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : '';
+}
+
+export function isKarirTrackPromoActive(promo, todayStr = getJakartaDateString()) {
+    if (!promo || typeof promo !== 'object') return false;
+    if (promo.active === false) return false;
+    const start = sanitizeIsoDate(promo.start_date);
+    const end = sanitizeIsoDate(promo.end_date);
+    if (start && todayStr < start) return false;
+    if (end && todayStr > end) return false;
+    return true;
+}
+
+function normalizeKarirTrackConfig(raw, existing = null) {
+    const base = existing || DEFAULT_KARIRTRACK_CONFIG;
+    const rawBranding = (raw && typeof raw.branding === 'object' && raw.branding) ? raw.branding : {};
+    const rawApk = (raw && typeof raw.apk === 'object' && raw.apk) ? raw.apk : {};
+
+    const branding = {
+        app_name: String(rawBranding.app_name ?? base.branding?.app_name ?? 'KarirTrack').trim().slice(0, 40) || 'KarirTrack',
+        splash_tagline: String(rawBranding.splash_tagline ?? base.branding?.splash_tagline ?? 'Perjalanan karier dalam genggaman.').trim().slice(0, 120),
+        splash_logo_url: sanitizeKarirTrackUrl(rawBranding.splash_logo_url ?? base.branding?.splash_logo_url ?? '', { allowRelative: true }),
+        launcher_logo_url: sanitizeKarirTrackUrl(rawBranding.launcher_logo_url ?? base.branding?.launcher_logo_url ?? '', { allowRelative: true })
+    };
+
+    const parsedCode = Number.parseInt(rawApk.version_code ?? base.apk?.version_code ?? 17, 10);
+    const apk = {
+        version_name: String(rawApk.version_name ?? base.apk?.version_name ?? '1.5.2').trim().slice(0, 24) || '1.5.2',
+        version_code: Number.isFinite(parsedCode) && parsedCode > 0 ? parsedCode : 17,
+        download_url: sanitizeKarirTrackUrl(rawApk.download_url ?? base.apk?.download_url ?? '', { allowRelative: true }),
+        release_notes: String(rawApk.release_notes ?? base.apk?.release_notes ?? '').trim().slice(0, 500),
+        force_update: Boolean(rawApk.force_update ?? base.apk?.force_update ?? false),
+        updated_at: String(rawApk.updated_at || base.apk?.updated_at || '').trim()
+    };
+
+    const rawPromos = Array.isArray(raw?.promos) ? raw.promos : (Array.isArray(base.promos) ? base.promos : []);
+    const promos = rawPromos
+        .filter(p => p && typeof p === 'object')
+        .slice(0, 20)
+        .map((p, idx) => {
+            const id = String(p.id || `promo_${Date.now()}_${idx}`).trim().replace(/[^a-zA-Z0-9_-]/g, '') || `promo_${idx + 1}`;
+            return {
+                id,
+                title: String(p.title || '').trim().slice(0, 120),
+                message: String(p.message || '').trim().slice(0, 600),
+                image_url: sanitizeKarirTrackUrl(p.image_url || '', { allowRelative: true }),
+                link_url: sanitizeKarirTrackUrl(p.link_url || ''),
+                badge: String(p.badge || 'Promo').trim().slice(0, 24) || 'Promo',
+                start_date: sanitizeIsoDate(p.start_date),
+                end_date: sanitizeIsoDate(p.end_date),
+                active: p.active !== false,
+                created_at: String(p.created_at || new Date().toISOString()).trim()
+            };
+        })
+        .filter(p => p.title || p.message || p.image_url);
+
+    return {
+        branding,
+        apk,
+        promos,
+        updated_at: String(raw?.updated_at || base.updated_at || new Date().toISOString())
+    };
+}
+
+export async function getKarirTrackConfig(env, { includeAllPromos = false } = {}) {
+    const settings = await getSettings(env);
+    const stored = settings && typeof settings.karirtrack_config === 'object' && settings.karirtrack_config
+        ? settings.karirtrack_config
+        : DEFAULT_KARIRTRACK_CONFIG;
+    const normalized = normalizeKarirTrackConfig(stored, DEFAULT_KARIRTRACK_CONFIG);
+    if (includeAllPromos) {
+        return normalized;
+    }
+    const todayStr = getJakartaDateString();
+    return {
+        ...normalized,
+        server_date: todayStr,
+        promos: normalized.promos.filter(p => isKarirTrackPromoActive(p, todayStr))
+    };
+}
+
+export async function saveKarirTrackConfig(env, payload) {
+    const current = await getKarirTrackConfig(env, { includeAllPromos: true });
+    const nowIso = new Date().toISOString();
+    const nextRaw = {
+        ...(payload && typeof payload === 'object' ? payload : {}),
+        updated_at: nowIso
+    };
+    if (nextRaw.apk && typeof nextRaw.apk === 'object') {
+        nextRaw.apk = { ...nextRaw.apk, updated_at: nowIso };
+    }
+    const normalized = normalizeKarirTrackConfig(nextRaw, current);
+    normalized.updated_at = nowIso;
+    await saveSettings(env, { karirtrack_config: normalized });
+    return normalized;
+}
+
+export async function recordKarirTrackDownload(env, { deviceId = '', version = '', source = 'web', userAgent = '', ipHash = '' } = {}) {
+    const cleanDeviceId = String(deviceId || '').trim().replace(/[^a-zA-Z0-9._:-]/g, '').slice(0, 80)
+        || (ipHash ? `anon_${String(ipHash).slice(0, 16)}` : `anon_${Date.now().toString(36)}`);
+    const cleanVersion = String(version || '').trim().slice(0, 24) || 'unknown';
+    const cleanSource = String(source || 'web').trim().slice(0, 24) || 'web';
+    const cleanUa = String(userAgent || '').trim().slice(0, 180);
+    const nowIso = new Date().toISOString();
+
+    const { rowId, data } = await getRawAnalyticsRecord(env);
+    const kt = (data.karirtrack_downloads && typeof data.karirtrack_downloads === 'object')
+        ? data.karirtrack_downloads
+        : { total_downloads: 0, devices: {}, recent: [] };
+
+    const devices = (kt.devices && typeof kt.devices === 'object') ? { ...kt.devices } : {};
+    const prev = devices[cleanDeviceId] && typeof devices[cleanDeviceId] === 'object'
+        ? devices[cleanDeviceId]
+        : null;
+
+    devices[cleanDeviceId] = {
+        device_id: cleanDeviceId,
+        downloads: Number(prev?.downloads || 0) + 1,
+        first_at: prev?.first_at || nowIso,
+        last_at: nowIso,
+        last_version: cleanVersion,
+        source: cleanSource,
+        user_agent: cleanUa || prev?.user_agent || ''
+    };
+
+    // Keep most recently active 2000 device IDs so JSON stays compact
+    const deviceEntries = Object.entries(devices);
+    if (deviceEntries.length > 2000) {
+        deviceEntries.sort((a, b) => String(b[1]?.last_at || '').localeCompare(String(a[1]?.last_at || '')));
+        for (const [oldKey] of deviceEntries.slice(2000)) {
+            delete devices[oldKey];
+        }
+    }
+
+    const recent = Array.isArray(kt.recent) ? [...kt.recent] : [];
+    recent.unshift({
+        device_id: cleanDeviceId,
+        version: cleanVersion,
+        source: cleanSource,
+        at: nowIso
+    });
+
+    data.karirtrack_downloads = {
+        total_downloads: Number(kt.total_downloads || 0) + 1,
+        devices,
+        recent: recent.slice(0, 100)
+    };
+
+    await saveRawAnalyticsRecord(env, rowId, data);
+
+    return {
+        device_id: cleanDeviceId,
+        total_downloads: data.karirtrack_downloads.total_downloads,
+        unique_devices: Object.keys(devices).length,
+        device_downloads: devices[cleanDeviceId].downloads
+    };
+}
+
+export async function getKarirTrackDownloadStats(env) {
+    const { data } = await getRawAnalyticsRecord(env);
+    const kt = (data.karirtrack_downloads && typeof data.karirtrack_downloads === 'object')
+        ? data.karirtrack_downloads
+        : { total_downloads: 0, devices: {}, recent: [] };
+    const deviceList = Object.values(kt.devices || {})
+        .filter(d => d && typeof d === 'object')
+        .sort((a, b) => String(b.last_at || '').localeCompare(String(a.last_at || '')));
+
+    return {
+        total_downloads: Number(kt.total_downloads || 0),
+        unique_devices: deviceList.length,
+        devices: deviceList,
+        recent: Array.isArray(kt.recent) ? kt.recent : []
+    };
 }

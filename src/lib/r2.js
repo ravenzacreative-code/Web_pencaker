@@ -1,6 +1,7 @@
 import { getSupabaseConfig, supabaseFetch } from './supabase.js';
 
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
+const MAX_APK_SIZE_BYTES = 50 * 1024 * 1024; // 50MB
 
 const IMAGE_MIME_MAP = {
     jpg: ['image/jpeg', 'image/jpg'],
@@ -13,6 +14,10 @@ const DOCUMENT_MIME_MAP = {
     pdf: ['application/pdf'],
     doc: ['application/msword'],
     docx: ['application/vnd.openxmlformats-officedocument.wordprocessingml.document']
+};
+
+const APK_MIME_MAP = {
+    apk: ['application/vnd.android.package-archive', 'application/octet-stream', 'application/zip', 'application/x-zip-compressed']
 };
 
 const ALL_ALLOWED_MIME_MAP = {
@@ -36,7 +41,8 @@ function getFallbackContentType(key) {
         webp: 'image/webp',
         pdf: 'application/pdf',
         doc: 'application/msword',
-        docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        apk: 'application/vnd.android.package-archive'
     };
     return fallbackMap[ext] || 'application/octet-stream';
 }
@@ -89,12 +95,13 @@ export function validateUploadedFile(file, mode = 'image') {
     if (file.size <= 0) {
         return { ok: false, error: 'File kosong (0 byte).' };
     }
-    if (file.size > MAX_FILE_SIZE_BYTES) {
-        return { ok: false, error: 'Ukuran file maksimal adalah 10MB.' };
+    const maxBytes = mode === 'apk' ? MAX_APK_SIZE_BYTES : MAX_FILE_SIZE_BYTES;
+    if (file.size > maxBytes) {
+        return { ok: false, error: `Ukuran file maksimal adalah ${mode === 'apk' ? '50MB' : '10MB'}.` };
     }
 
     const ext = getExtension(file.name || '');
-    const allowedMap = mode === 'any' ? ALL_ALLOWED_MIME_MAP : IMAGE_MIME_MAP;
+    const allowedMap = mode === 'apk' ? APK_MIME_MAP : (mode === 'any' ? ALL_ALLOWED_MIME_MAP : IMAGE_MIME_MAP);
     const allowedMimes = allowedMap[ext];
 
     if (!allowedMimes) {
@@ -159,21 +166,32 @@ export async function uploadFileToR2(env, file, options = {}) {
     }
 
     // 2. Supabase Storage bucket "uploads" (with strict timeout so Worker never hangs 504)
+    let sbUploadError = '';
     try {
         const upCtrl = new AbortController();
-        const upTimer = setTimeout(() => upCtrl.abort(), 10000);
+        const upTimer = setTimeout(() => upCtrl.abort(), mode === 'apk' ? 25000 : 10000);
         try {
-            const uploadRes = await fetch(`${sbUrl}/storage/v1/object/uploads/${encodeURIComponent(key)}`, {
+            const bytes = new Uint8Array(buffer);
+            const tryUpload = async (ct) => fetch(`${sbUrl}/storage/v1/object/uploads/${encodeURIComponent(key)}`, {
                 method: 'POST',
                 signal: upCtrl.signal,
                 headers: {
                     'apikey': sbKey,
                     'Authorization': `Bearer ${sbKey}`,
-                    'Content-Type': validation.contentType,
+                    'Content-Type': ct,
                     'x-upsert': 'true'
                 },
-                body: buffer
+                body: bytes.slice()
             });
+            let uploadRes = await tryUpload(validation.contentType);
+            if (!uploadRes.ok && mode === 'apk' && validation.contentType !== 'application/octet-stream') {
+                const firstErr = await uploadRes.text().catch(() => `HTTP ${uploadRes.status}`);
+                uploadRes = await tryUpload('application/octet-stream');
+                if (!uploadRes.ok) {
+                    const secondErr = await uploadRes.text().catch(() => `HTTP ${uploadRes.status}`);
+                    sbUploadError = `${firstErr} | retry: ${secondErr}`;
+                }
+            }
             if (uploadRes.ok) {
                 return {
                     key,
@@ -184,12 +202,22 @@ export async function uploadFileToR2(env, file, options = {}) {
                     storage: 'supabase-storage'
                 };
             }
+            if (!sbUploadError) {
+                sbUploadError = await uploadRes.text().catch(() => `HTTP ${uploadRes.status}`);
+            }
         } finally {
             clearTimeout(upTimer);
         }
-    } catch { /* fall through to Supabase DB blob storage */ }
+    } catch (e) {
+        sbUploadError = e?.message || 'Timeout/network error';
+    }
 
-    // 3. 100% Free Zero-Setup Fallback: Supabase DB blob row
+    // 3. 100% Free Zero-Setup Fallback: Supabase DB blob row (not suitable for large APKs)
+    if (mode === 'apk') {
+        const err = new Error(`Upload APK ke Supabase Storage gagal (${sbUploadError || 'bucket uploads belum siap'}). Pastikan bucket "uploads" ada di Supabase Storage, ATAU taruh file APK di folder public/downloads/ lalu jalankan "npx wrangler deploy".`);
+        err.status = 507;
+        throw err;
+    }
     const base64 = arrayBufferToBase64(buffer);
     try {
         await supabaseFetch(env, 'jobs', {
@@ -215,6 +243,80 @@ export async function uploadFileToR2(env, file, options = {}) {
         originalName: file.name || key,
         storage: 'supabase-db'
     };
+}
+
+/**
+ * Issue a one-time Supabase Storage Signed Upload URL for fast, zero-lag direct browser APK upload
+ * (1 hop Browser -> Supabase Storage, completely bypassing Cloudflare Worker RAM & 25s body limits).
+ */
+export async function createSignedApkUpload(env, options = {}) {
+    const filename = String(options.filename || 'karirtrack.apk').trim();
+    const size = Number(options.size || 0);
+    const prefix = String(options.prefix || 'karirtrack').replace(/[^a-zA-Z0-9_-]/g, '') || 'karirtrack';
+
+    if (getExtension(filename) !== 'apk') {
+        const err = new Error('Ekstensi file tidak didukung. Gunakan file .apk.');
+        err.status = 400;
+        throw err;
+    }
+    if (!Number.isFinite(size) || size <= 0) {
+        const err = new Error('File APK kosong (0 byte).');
+        err.status = 400;
+        throw err;
+    }
+    if (size > MAX_APK_SIZE_BYTES) {
+        const err = new Error('Ukuran file maksimal adalah 50MB.');
+        err.status = 400;
+        throw err;
+    }
+
+    const { url: sbUrl, key: sbKey } = getSupabaseCreds(env);
+    if (!sbUrl || !sbKey) {
+        const err = new Error('Supabase Storage belum dikonfigurasi.');
+        err.status = 500;
+        throw err;
+    }
+
+    const uniqueSuffix = `${Date.now()}_${crypto.randomUUID().slice(0, 8)}`;
+    const key = `${prefix}_${uniqueSuffix}.apk`;
+    const contentType = 'application/vnd.android.package-archive';
+
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 8000);
+    try {
+        const res = await fetch(`${sbUrl}/storage/v1/object/upload/sign/uploads/${encodeURIComponent(key)}`, {
+            method: 'POST',
+            signal: ctrl.signal,
+            headers: {
+                'apikey': sbKey,
+                'Authorization': `Bearer ${sbKey}`,
+                'Content-Type': 'application/json',
+                'x-upsert': 'true'
+            },
+            body: '{}'
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data?.url) {
+            const err = new Error(data?.message || data?.error || `Gagal membuat Signed Upload URL (${res.status})`);
+            err.status = res.status >= 400 ? res.status : 502;
+            throw err;
+        }
+
+        const signedUrl = data.url.startsWith('http')
+            ? data.url
+            : `${sbUrl}/storage/v1${data.url.startsWith('/') ? '' : '/'}${data.url}`;
+
+        return {
+            key,
+            signedUrl,
+            contentType,
+            publicUrl: `${sbUrl}/storage/v1/object/public/uploads/${encodeURIComponent(key)}`,
+            proxyPath: `/uploads/${key}`,
+            storage: 'supabase-storage-direct'
+        };
+    } finally {
+        clearTimeout(timer);
+    }
 }
 
 /**
@@ -253,9 +355,13 @@ export async function getUploadResponseFromR2(env, rawKey) {
             });
             if (sbRes.ok) {
                 const headers = new Headers();
-                headers.set('Content-Type', sbRes.headers.get('Content-Type') || getFallbackContentType(key));
+                const isApk = key.toLowerCase().endsWith('.apk');
+                headers.set('Content-Type', isApk ? 'application/vnd.android.package-archive' : (sbRes.headers.get('Content-Type') || getFallbackContentType(key)));
                 headers.set('Cache-Control', 'public, max-age=31536000, immutable');
                 headers.set('X-Content-Type-Options', 'nosniff');
+                if (isApk) {
+                    headers.set('Content-Disposition', `attachment; filename="${key}"`);
+                }
                 return new Response(sbRes.body, { headers });
             }
         } finally {
@@ -447,6 +553,46 @@ export async function persistBioImagesToStaticStorage(env, payload) {
             if (item && typeof item.thumbnail === 'string' && item.thumbnail.startsWith('data:image/')) {
                 const safeId = String(item.id || idx).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 16) || String(idx);
                 tasks.push(resolveOne(item.thumbnail, `thumb_${safeId}`).then(u => { item.thumbnail = u; }));
+            }
+        });
+    }
+
+    if (tasks.length > 0) {
+        await Promise.all(tasks);
+    }
+    return payload;
+}
+
+/**
+ * Convert base64 data:image/* fields in KarirTrack config (branding logos & promo images)
+ * into static immutable Supabase Storage CDN URLs once at save time.
+ */
+export async function persistKarirTrackImagesToStaticStorage(env, payload) {
+    if (!payload || typeof payload !== 'object') return payload;
+    const dedupe = new Map();
+
+    const resolveOne = async (val, slotLabel) => {
+        if (typeof val !== 'string' || !val.startsWith('data:image/')) return val;
+        if (dedupe.has(val)) return dedupe.get(val);
+        const promise = uploadDataUrlToPublicStorage(env, val, `kt_${slotLabel}`);
+        dedupe.set(val, promise);
+        return promise;
+    };
+
+    const tasks = [];
+    if (payload.branding && typeof payload.branding === 'object') {
+        if (typeof payload.branding.splash_logo_url === 'string' && payload.branding.splash_logo_url.startsWith('data:image/')) {
+            tasks.push(resolveOne(payload.branding.splash_logo_url, 'splash').then(u => { payload.branding.splash_logo_url = u; }));
+        }
+        if (typeof payload.branding.launcher_logo_url === 'string' && payload.branding.launcher_logo_url.startsWith('data:image/')) {
+            tasks.push(resolveOne(payload.branding.launcher_logo_url, 'launcher').then(u => { payload.branding.launcher_logo_url = u; }));
+        }
+    }
+    if (Array.isArray(payload.promos)) {
+        payload.promos.forEach((promo, idx) => {
+            if (promo && typeof promo.image_url === 'string' && promo.image_url.startsWith('data:image/')) {
+                const safeId = String(promo.id || idx).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 16) || String(idx);
+                tasks.push(resolveOne(promo.image_url, `promo_${safeId}`).then(u => { promo.image_url = u; }));
             }
         });
     }

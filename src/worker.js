@@ -10,11 +10,13 @@ import {
 } from './lib/auth.js';
 import {
     uploadFileToR2,
+    createSignedApkUpload,
     getUploadResponseFromR2,
     deleteUploadFromR2,
     sanitizeR2Key,
     persistJobImagesToStaticStorage,
-    persistBioImagesToStaticStorage
+    persistBioImagesToStaticStorage,
+    persistKarirTrackImagesToStaticStorage
 } from './lib/r2.js';
 import {
     getSupabaseConfig,
@@ -45,7 +47,11 @@ import {
     getFlyerThemes,
     addFlyerTheme,
     deleteFlyerTheme,
-    checkAndPublishScheduledJobs
+    checkAndPublishScheduledJobs,
+    getKarirTrackConfig,
+    saveKarirTrackConfig,
+    recordKarirTrackDownload,
+    getKarirTrackDownloadStats
 } from './lib/supabase.js';
 import {
     generateGoogleDorkQuery,
@@ -437,6 +443,7 @@ const EDGE_CACHE_PATHS = [
     '/api/flyer-themes',
     '/api/settings',
     '/api/bio-links',
+    '/api/karirtrack/config',
     '/api/config'
 ];
 
@@ -1505,7 +1512,8 @@ app.post('/api/upload', requireAdminAuth, async (c) => {
 
         const formData = await c.req.formData();
         const file = formData.get('file') || formData.get('image') || formData.get('document');
-        const mode = formData.get('mode') === 'image' ? 'image' : 'any';
+        const rawMode = String(formData.get('mode') || '').trim();
+        const mode = rawMode === 'apk' ? 'apk' : (rawMode === 'image' ? 'image' : 'any');
         const prefix = String(formData.get('prefix') || 'upload');
 
         if (!file) {
@@ -1637,6 +1645,172 @@ async function handleGenerateDork(c) {
 
 app.all('/api/admin/generate-dork', requireAdminAuth, handleGenerateDork);
 app.all('/api/generate-dork', requireAdminAuth, handleGenerateDork);
+
+// ==========================================
+// 2D. KARIRTRACK APP SYNC, PROMOS, BRANDING, APK OTA & DOWNLOAD TRACKING
+// ==========================================
+app.get('/api/karirtrack/config', async (c) => {
+    try {
+        return await withEdgeCache(c, 300, async () => {
+            const config = await getKarirTrackConfig(c.env, { includeAllPromos: false });
+            const origin = new URL(c.req.url).origin;
+            const resolveOrigin = (u) => (u && u.startsWith('/')) ? `${origin}${u}` : (u || '');
+            return {
+                success: true,
+                ...config,
+                branding: {
+                    ...config.branding,
+                    splash_logo_url: resolveOrigin(config.branding.splash_logo_url),
+                    launcher_logo_url: resolveOrigin(config.branding.launcher_logo_url)
+                },
+                apk: {
+                    ...config.apk,
+                    download_url: resolveOrigin(config.apk.download_url),
+                    tracked_download_url: `${origin}/api/karirtrack/download`
+                },
+                promos: (config.promos || []).map(p => ({
+                    ...p,
+                    image_url: resolveOrigin(p.image_url)
+                }))
+            };
+        }, { softTtl: 15, checkStamp: true });
+    } catch (err) {
+        return c.json({ success: false, error: SecureEnvVault.sanitizeErrorMessage(err) }, 500);
+    }
+});
+
+async function handleKarirTrackApkDownload(c) {
+    try {
+        const config = await getKarirTrackConfig(c.env, { includeAllPromos: true });
+        const rawUrl = String(config?.apk?.download_url || '').trim();
+        if (!rawUrl) {
+            return c.html('<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>APK Belum Tersedia</title><body style="font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#f3f6f1;color:#172e26;text-align:center;padding:24px"><div><h2>APK KarirTrack belum diatur</h2><p>Admin belum mengunggah atau menautkan file APK di panel KerjaHub / KitaKerja.</p></div></body></html>', 404);
+        }
+        const reqUrl = new URL(c.req.url);
+        const deviceId = reqUrl.searchParams.get('device_id') || '';
+        const source = reqUrl.searchParams.get('source') || 'web';
+        const version = reqUrl.searchParams.get('version') || config.apk?.version_name || '';
+        const vault = SecureEnvVault.from(c.env);
+        const clientIp = SecureEnvVault.getClientIp(c);
+        const userAgent = c.req.header('user-agent') || '';
+        const ipHash = await vault.hashVisitorIdentity(deviceId, clientIp, userAgent);
+
+        await recordKarirTrackDownload(c.env, {
+            deviceId,
+            version,
+            source,
+            userAgent,
+            ipHash
+        }).catch(() => null);
+
+        // Stream directly in 1 hop if hosted on /uploads/<key> so Android/browser downloads immediately
+        const uploadPathMatch = rawUrl.match(/\/uploads\/([a-zA-Z0-9._-]+)$/);
+        if (uploadPathMatch && (rawUrl.startsWith('/') || rawUrl.startsWith(reqUrl.origin))) {
+            const directRes = await getUploadResponseFromR2(c.env, uploadPathMatch[1]);
+            if (directRes) return directRes;
+        }
+
+        const targetUrl = rawUrl.startsWith('/') ? `${reqUrl.origin}${rawUrl}` : rawUrl;
+        return c.redirect(targetUrl, 302);
+    } catch (err) {
+        return c.json({ success: false, error: SecureEnvVault.sanitizeErrorMessage(err) }, 500);
+    }
+}
+
+app.get('/api/karirtrack/download', handleKarirTrackApkDownload);
+
+app.post('/api/karirtrack/download-track', async (c) => {
+    try {
+        const clientIp = SecureEnvVault.getClientIp(c);
+        const rl = SecureEnvVault.checkRateLimit(`kt_dl:${clientIp}`, 40, 60 * 1000);
+        if (!rl.allowed) {
+            return c.json({ success: false, error: 'Terlalu banyak permintaan.' }, 429);
+        }
+        const body = await c.req.json().catch(() => ({}));
+        const vault = SecureEnvVault.from(c.env);
+        const userAgent = c.req.header('user-agent') || '';
+        const ipHash = await vault.hashVisitorIdentity(body?.device_id || '', clientIp, userAgent);
+        const result = await recordKarirTrackDownload(c.env, {
+            deviceId: body?.device_id || '',
+            version: body?.version || '',
+            source: body?.source || 'app',
+            userAgent,
+            ipHash
+        });
+        return c.json({ success: true, data: result });
+    } catch (err) {
+        return c.json({ success: false, error: SecureEnvVault.sanitizeErrorMessage(err) }, 500);
+    }
+});
+
+app.get('/api/admin/karirtrack', requireAdminAuth, async (c) => {
+    try {
+        const [config, stats] = await Promise.all([
+            getKarirTrackConfig(c.env, { includeAllPromos: true }),
+            getKarirTrackDownloadStats(c.env)
+        ]);
+        return c.json({ success: true, config, stats }, 200, {
+            'Cache-Control': 'no-store, max-age=0'
+        });
+    } catch (err) {
+        return c.json({ success: false, error: SecureEnvVault.sanitizeErrorMessage(err) }, 500);
+    }
+});
+
+app.put('/api/admin/karirtrack', requireAdminAuth, async (c) => {
+    try {
+        const body = await c.req.json();
+        await persistKarirTrackImagesToStaticStorage(c.env, body);
+        const saved = await saveKarirTrackConfig(c.env, body);
+        await purgeEdgeCachesForOrigin(new URL(c.req.url).origin, null, ['/api/karirtrack/config', '/api/settings']);
+        return c.json({ success: true, config: saved, message: 'Pengaturan KarirTrack berhasil disimpan!' });
+    } catch (err) {
+        return c.json({ success: false, error: SecureEnvVault.sanitizeErrorMessage(err) }, 500);
+    }
+});
+
+app.post('/api/admin/karirtrack/apk-upload-url', requireAdminAuth, async (c) => {
+    try {
+        const body = await c.req.json().catch(() => ({}));
+        const signed = await createSignedApkUpload(c.env, {
+            filename: body?.filename || 'karirtrack.apk',
+            size: body?.size || 0,
+            prefix: 'karirtrack'
+        });
+        const origin = new URL(c.req.url).origin;
+        return c.json({
+            success: true,
+            ...signed,
+            full_url: signed.publicUrl,
+            proxy_url: `${origin}${signed.proxyPath}`
+        });
+    } catch (err) {
+        return c.json({ success: false, error: err.message }, err.status || 500);
+    }
+});
+
+app.post('/api/admin/karirtrack/upload-apk', requireAdminAuth, async (c) => {
+    try {
+        const contentType = (c.req.header('content-type') || '').toLowerCase();
+        if (!contentType.includes('multipart/form-data')) {
+            return c.json({ success: false, error: 'Gunakan multipart/form-data untuk upload APK.' }, 400);
+        }
+        const formData = await c.req.formData();
+        const file = formData.get('file') || formData.get('apk');
+        if (!file) {
+            return c.json({ success: false, error: 'File APK tidak ditemukan.' }, 400);
+        }
+        const uploaded = await uploadFileToR2(c.env, file, { mode: 'apk', prefix: 'karirtrack' });
+        const origin = new URL(c.req.url).origin;
+        return c.json({
+            success: true,
+            ...uploaded,
+            full_url: uploaded.url.startsWith('/') ? `${origin}${uploaded.url}` : uploaded.url
+        }, 201);
+    } catch (err) {
+        return c.json({ success: false, error: err.message }, err.status || 500);
+    }
+});
 
 // ==========================================
 // 10. FRONTEND ROUTES & STATIC ASSETS FALLBACK
@@ -1809,6 +1983,7 @@ app.get('/cek-cv', async (c) => applyStaticAssetCacheHeaders('/cek-cv.html', awa
 app.get('/links', serveLinksPage);
 app.get('/bio', serveLinksPage);
 app.get('/linktree', serveLinksPage);
+app.get('/apk', handleKarirTrackApkDownload);
 
 app.all('*', async (c) => {
     if (!c.env?.ASSETS) {
@@ -1816,6 +1991,13 @@ app.all('*', async (c) => {
     }
     const reqPath = new URL(c.req.url).pathname;
     const res = await c.env.ASSETS.fetch(c.req.raw);
+    if (res.status !== 404 && reqPath.toLowerCase().endsWith('.apk')) {
+        const outHeaders = new Headers(res.headers);
+        outHeaders.set('Content-Type', 'application/vnd.android.package-archive');
+        outHeaders.set('Content-Disposition', `attachment; filename="${reqPath.split('/').pop() || 'KarirTrack.apk'}"`);
+        outHeaders.set('Cache-Control', 'public, max-age=3600');
+        return new Response(res.body, { status: res.status, headers: outHeaders });
+    }
     if (res.status === 404 && c.req.method === 'GET') {
         const accept = c.req.header('accept') || '';
         if (accept.includes('text/html')) {

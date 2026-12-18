@@ -2870,9 +2870,6 @@ function startHeroTypewriter() {
   if (!phraseEl || phraseEl._twStarted) return;
   phraseEl._twStarted = true;
 
-  const caretEl = document.getElementById('hero-type-caret');
-  const toggleBtn = document.getElementById('btn-hero-type-toggle');
-
   const phrases = [
     'Langsung ke Perekrut',
     'Poster Resmi Terverifikasi',
@@ -2883,17 +2880,14 @@ function startHeroTypewriter() {
   let phraseIdx = 0;
   let charIdx = 0;
   let isDeleting = false;
-  let isPaused = false;
   let timerId = null;
 
   function scheduleNext(ms) {
     clearTimeout(timerId);
-    if (isPaused) return;
     timerId = setTimeout(tick, ms);
   }
 
   function tick() {
-    if (isPaused) return;
     const current = phrases[phraseIdx];
     if (!isDeleting) {
       charIdx += 1;
@@ -2924,39 +2918,14 @@ function startHeroTypewriter() {
     charIdx = 0;
     isDeleting = false;
     phraseEl.textContent = '';
-    if (isPaused) {
-      phraseEl.textContent = phrases[phraseIdx];
-    } else {
-      scheduleNext(60);
-    }
+    scheduleNext(60);
   });
-
-  // Pause / Play toggle button (accessible R-39 control)
-  if (toggleBtn) {
-    toggleBtn.addEventListener('click', () => {
-      isPaused = !isPaused;
-      toggleBtn.setAttribute('aria-pressed', String(isPaused));
-      toggleBtn.setAttribute('aria-label', isPaused ? 'Lanjutkan animasi teks judul' : 'Jeda animasi teks judul');
-      toggleBtn.innerHTML = isPaused
-        ? '<i class="fa-solid fa-play" aria-hidden="true"></i>'
-        : '<i class="fa-solid fa-pause" aria-hidden="true"></i>';
-      if (caretEl) caretEl.classList.toggle('is-paused', isPaused);
-      if (isPaused) {
-        clearTimeout(timerId);
-        phraseEl.textContent = phrases[phraseIdx];
-        charIdx = phrases[phraseIdx].length;
-        isDeleting = true;
-      } else {
-        scheduleNext(450);
-      }
-    });
-  }
 
   // Pause when browser tab is hidden to save CPU/battery
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       clearTimeout(timerId);
-    } else if (!isPaused) {
+    } else {
       scheduleNext(350);
     }
   });

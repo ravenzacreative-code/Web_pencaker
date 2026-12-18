@@ -299,30 +299,6 @@ body.kh-clean-portal .hero-title {
   cursor: pointer;
 }
 
-.hero-type-toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  margin-left: 8px;
-  border-radius: 999px;
-  border: 1px solid var(--cp-border);
-  background: var(--cp-surface);
-  color: var(--cp-ink-muted);
-  font-size: 0.62rem;
-  opacity: 0.55;
-  vertical-align: middle;
-  transition: opacity 0.16s ease, border-color 0.16s ease, color 0.16s ease;
-}
-
-.hero-type-toggle:hover,
-.hero-type-toggle:focus-visible {
-  opacity: 1;
-  border-color: var(--cp-primary);
-  color: var(--cp-primary);
-}
-
 body.kh-clean-portal .hero-desc {
   font-size: 0.98rem;
   line-height: 1.62;
